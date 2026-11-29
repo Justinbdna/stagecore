@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DebugOverlay, StageEngine } from '../core';
 import { BasicCameraRig, BasicCharacterController } from '../modules';
-import { PortalCuller } from '../world';
+import { DistanceCuller, InstancedBatcher, PortalCuller } from '../world';
 
 const STRESS_SCOPE = 'sandbox:stress';
 const SECRET_DOOR_PORTAL_ID = 'PRT_Couloir__SalleSecrete';
@@ -153,23 +153,67 @@ function buildProceduralWorld(): ProceduralWorldResult {
   secHall.add(createWall(10, wallHeight, 0.5, 7, wallY, -6, hallWallMat));
   secHall.add(createWall(4, 1.0, 0.5, 0, 3.7, -6, hallWallMat));
 
-  const pillarGeom = new THREE.BoxGeometry(1.2, 3.6, 1.2);
+  const pillarGeom = new THREE.BoxGeometry(1.1, 3.6, 1.1);
   const pillarMat = new THREE.MeshStandardMaterial({
     color: 0x2ea043,
     roughness: 0.55,
   });
-  const pillarPositions: ReadonlyArray<readonly [number, number]> = [
-    [-6, -2],
-    [6, -2],
-    [-6, 7],
-    [6, 7],
+  const bollardGeom = new THREE.CylinderGeometry(0.18, 0.22, 0.85, 10);
+  const bollardMat = new THREE.MeshStandardMaterial({
+    color: 0x58a6ff,
+    roughness: 0.4,
+    metalness: 0.35,
+  });
+  const lampGeom = new THREE.BoxGeometry(0.9, 0.14, 0.35);
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f6fc,
+    emissive: 0x388bfd,
+    emissiveIntensity: 0.7,
+    roughness: 0.3,
+  });
+  const propCrateGeom = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+  const propCrateMat = new THREE.MeshStandardMaterial({
+    color: 0xd29922,
+    roughness: 0.6,
+  });
+
+  // Piliers, plots et luminaires répétitifs dans SEC_Hall (batchés localement)
+  const hallPillarPositions: ReadonlyArray<readonly [number, number]> = [
+    [-8, -3],
+    [8, -3],
+    [-8, 3],
+    [8, 3],
+    [-8, 9],
+    [8, 9],
   ];
-  for (let i = 0; i < pillarPositions.length; i++) {
-    const pos = pillarPositions[i];
-    if (!pos) continue;
+  for (let i = 0; i < hallPillarPositions.length; i++) {
+    const pos = hallPillarPositions[i]!;
     const pillar = new THREE.Mesh(pillarGeom, pillarMat);
     pillar.position.set(pos[0], 1.8, pos[1]);
     secHall.add(pillar);
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 === 0 ? -3.4 : 3.4;
+    const z = -4.5 + Math.floor(i / 2) * 2.0;
+    const bollard = new THREE.Mesh(bollardGeom, bollardMat);
+    bollard.position.set(side, 0.425, z);
+    secHall.add(bollard);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const lamp = new THREE.Mesh(lampGeom, lampMat);
+    lamp.position.set((i % 2 === 0 ? -4.5 : 4.5), 3.9, -3 + Math.floor(i / 2) * 5);
+    secHall.add(lamp);
+  }
+
+  // Petits props PROP_ dans SEC_Hall soumis au DistanceCuller
+  for (let i = 0; i < 8; i++) {
+    const crate = new THREE.Mesh(propCrateGeom, propCrateMat);
+    crate.name = `PROP_HallCrate_${i}`;
+    crate.position.set(-10 + (i % 4) * 6.5, 0.225, i < 4 ? -4.2 : 10.2);
+    crate.userData = { cullDistance: 13 };
+    secHall.add(crate);
   }
   world.add(secHall);
 
@@ -221,6 +265,27 @@ function buildProceduralWorld(): ProceduralWorldResult {
   );
   couloirArch.position.set(0, 2.1, -12);
   secCouloir.add(couloirArch);
+
+  // Plots & luminaires identiques dans SEC_Couloir (batchés séparément de SEC_Hall)
+  for (let i = 0; i < 10; i++) {
+    const side = i % 2 === 0 ? -3.0 : 3.0;
+    const z = -7.5 - Math.floor(i / 2) * 2.2;
+    const bollard = new THREE.Mesh(bollardGeom, bollardMat);
+    bollard.position.set(side, 0.425, z);
+    secCouloir.add(bollard);
+  }
+  for (let i = 0; i < 4; i++) {
+    const lamp = new THREE.Mesh(lampGeom, lampMat);
+    lamp.position.set(0, 3.9, -8 - i * 2.8);
+    secCouloir.add(lamp);
+  }
+  for (let i = 0; i < 4; i++) {
+    const crate = new THREE.Mesh(propCrateGeom, propCrateMat);
+    crate.name = `PROP_CouloirDetail_${i}`;
+    crate.position.set(i % 2 === 0 ? -2.4 : 2.4, 0.225, -8.5 - Math.floor(i / 2) * 6.5);
+    crate.userData = { cullDistance: 12 };
+    secCouloir.add(crate);
+  }
   world.add(secCouloir);
 
   // --- Secteur 3 : SEC_SalleSecrete ---
@@ -342,13 +407,24 @@ async function bootstrap(): Promise<void> {
   // Monde procédural multi-secteurs & avatar
   const { root: worldGroup, secretDoorMesh } = buildProceduralWorld();
   engine.scene.add(worldGroup);
-  engine.memory.trackObject3D(worldGroup, 'sandbox:world');
 
   const portalCuller = new PortalCuller({
     maxDepth: 5,
     enableDebugHelpers: false,
   });
-  portalCuller.loadFromScene(worldGroup);
+  const worldGraph = portalCuller.loadFromScene(worldGroup);
+
+  // Batching local par secteur (InstancedMesh) + culling par distance (PROP_)
+  const instancedBatcher = new InstancedBatcher({ minInstances: 2 });
+  const batchStats = instancedBatcher.batchGraph(worldGraph, engine.memory);
+
+  const distanceCuller = new DistanceCuller({
+    defaultCullDistance: 14,
+    updateIntervalFrames: 2,
+  });
+  distanceCuller.loadFromGraph(worldGraph);
+
+  engine.memory.trackObject3D(worldGroup, 'sandbox:world');
 
   const toggleSecretDoor = (): void => {
     const nextOpen = portalCuller.togglePortal(SECRET_DOOR_PORTAL_ID);
@@ -465,6 +541,22 @@ async function bootstrap(): Promise<void> {
       return portalCuller.getStats().lastTraversalMs.toFixed(3);
     })
     .addAction('Portal Culling', 'Toggle Secret Door (E)', toggleSecretDoor)
+    .addMetric('Batching & Distance', 'Draw Calls Saved', () => batchStats.drawCallsSaved)
+    .addMetric(
+      'Batching & Distance',
+      'Instanced Meshes',
+      () => batchStats.instancedMeshesCreated,
+    )
+    .addMetric(
+      'Batching & Distance',
+      'Props Culled',
+      () => distanceCuller.getStats().propsCulled,
+    )
+    .addMetric(
+      'Batching & Distance',
+      'Props Skipped (Sector)',
+      () => distanceCuller.getStats().propsSkippedBySector,
+    )
     .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
     .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles)
     .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
@@ -477,6 +569,7 @@ async function bootstrap(): Promise<void> {
     .use(character)
     .use(cameraRig)
     .use(portalCuller)
+    .use(distanceCuller)
     .use(debugOverlay)
     .use({
       id: 'sandbox:shortcuts',
