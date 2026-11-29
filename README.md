@@ -31,9 +31,12 @@ stagecore/
 │   │   ├── MemoryManager.ts       # Registre scopé (.dispose() + reset canvas 2D hors écran iOS Jetsam)
 │   │   ├── EventBus.ts            # Bus typé extensible par TypeScript declaration merging
 │   │   └── DebugOverlay.ts        # Panneau F3 lazy-loaded (Stats.js, lil-gui, VRAM, Noclip)
-│   ├── modules/                   # Modules optionnels découplés (ServiceToken)
-│   │   ├── BasicCameraRig.ts      # Caméra FPS / TPS
-│   │   └── BasicCharacterController.ts # Déplacement strictement planaire X/Z (dérivé du yaw)
+│   ├── modules/                   # Modules optionnels découplés (ServiceToken, 0 Ko si non importé)
+│   │   ├── BasicCameraRig.ts      # Caméra légère FPS / TPS (sans BVH)
+│   │   ├── BasicCharacterController.ts # Contrôleur planaire léger X/Z (sans BVH)
+│   │   ├── BVHColliderRegistry.ts # Collisions statiques three-mesh-bvh (COL_, capsule & raycast)
+│   │   ├── CharacterController.ts # Contrôleur capsule BVH (gravité, saut, pentes/marches, 60/120 Hz)
+│   │   └── CameraRig.ts           # Rig multi-modes (fps, tps, chase, free) + anti-clipping mural BVH
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
 │   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
 │   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
@@ -47,7 +50,8 @@ stagecore/
     ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
     ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
     ├── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
-    └── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
+    ├── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
+    └── bvh-character-camera.test.ts # Tests collisions BVH, déterminisme 60/120 Hz & anti-clipping caméra
 ```
 
 ---
@@ -115,7 +119,7 @@ npm run build:core
 | Clic + souris / Glisser / Stick droit | Regard caméra (`yaw` / `pitch`) |
 | `Espace` / `A` | Saut vertical |
 | `Shift` | Sprint |
-| `V` | Basculer FPS / TPS |
+| `V` | Basculer les modes caméra (`FPS` → `TPS` → `CHASE` → `FREE`) |
 | `E` | Ouvrir / fermer la porte du portail `PRT_Couloir__SalleSecrete` (occlusion dynamique) |
 | `L` | Charger / décharger le groupe scopé (`sandbox:stress`) |
 | `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
@@ -128,8 +132,9 @@ npm run build:core
   - `StageEngine`, `EngineLoop`, `RendererManager`, `InputManager`, `AssetLoader`, `MemoryManager`, `EventBus`, `DebugOverlay` (`F3`), `BasicCameraRig` + `BasicCharacterController` planaire X/Z, Sandbox procédural, tests Vitest, audit `rollup-plugin-visualizer`.
 - **v0.2 — Optimisation Monde & adaptation (Terminé)** :
   - CI GitHub Actions (#1), Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`) + BFS Portal Culling CPU (#2), `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`) + `DistanceCuller` (#3), `KTX2` (`/basis/`) + `Meshopt` + `compileAsync()` + `uv1` + `PMREMGenerator` + `HardwareProbe` iOS-safe (#4).
-- **v0.3 — Modules optionnels & physique hybride (Prochain jalon)** :
-  - `CharacterController` sur `three-mesh-bvh`, `CameraRig` anti-clipping BVH, `RapierVehicleModule` (`@dimforge/rapier3d-compat`), `SpatialAudio` (reprise état `"interrupted"` Safari iOS), pont UI/Dialogues.
+- **v0.3 — Modules optionnels & physique hybride (En cours)** :
+  - `BVHColliderRegistry` (`three-mesh-bvh`), `CharacterController` (gravité, saut, pentes/marches, déterminisme 60/120 Hz) & `CameraRig` multi-modes (`fps`, `tps`, `chase`, `free`) avec anti-clipping mural (#9 — **Livré**).
+  - `RapierVehicleModule` (`@dimforge/rapier3d-compat`, #10), `SpatialAudio` (reprise état `"interrupted"` Safari iOS) & pont UI/Dialogues (#11).
 
 ---
 
