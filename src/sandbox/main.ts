@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { DebugOverlay, StageEngine } from '../core';
 import { BasicCameraRig, BasicCharacterController } from '../modules';
+import { PortalCuller } from '../world';
 
 const STRESS_SCOPE = 'sandbox:stress';
+const SECRET_DOOR_PORTAL_ID = 'PRT_Couloir__SalleSecrete';
 
 function createProceduralCanvasTexture(seed: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -49,53 +51,232 @@ function createProceduralAvatar(): THREE.Group {
   return avatar;
 }
 
-function buildProceduralWorld(): THREE.Group {
+function createWall(
+  width: number,
+  height: number,
+  depth: number,
+  x: number,
+  y: number,
+  z: number,
+  material: THREE.Material,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+
+function createVolumeBox(
+  name: string,
+  width: number,
+  height: number,
+  depth: number,
+  x: number,
+  y: number,
+  z: number,
+  priority = 0,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, depth),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  mesh.name = name;
+  mesh.position.set(x, y, z);
+  mesh.userData = { priority };
+  return mesh;
+}
+
+function createPortalQuad(
+  name: string,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  z: number,
+  isOpen = true,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+  );
+  mesh.name = name;
+  mesh.position.set(x, y, z);
+  mesh.userData = { twoSided: true, isOpen };
+  return mesh;
+}
+
+interface ProceduralWorldResult {
+  readonly root: THREE.Group;
+  readonly secretDoorMesh: THREE.Mesh;
+}
+
+/**
+ * Construit une architecture procédurale multi-pièces respectant strictement
+ * les conventions Blender StageCore (`SEC_`, `PRT_`, `COL_`, `VOL_`) :
+ * - `SEC_Hall` : z in [-6, +12]
+ * - `SEC_Couloir` : z in [-18, -6]
+ * - `SEC_SalleSecrete` : z in [-30, -18]
+ */
+function buildProceduralWorld(): ProceduralWorldResult {
   const world = new THREE.Group();
   world.name = 'SandboxWorld';
 
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
+  const wallHeight = 4.2;
+  const wallY = wallHeight * 0.5;
+
+  // --- Secteur 1 : SEC_Hall ---
+  const secHall = new THREE.Group();
+  secHall.name = 'SEC_Hall';
+  secHall.userData = { ambientGain: 1.0 };
+
+  const hallFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 18),
     new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.9 }),
   );
-  floor.rotation.x = -Math.PI / 2;
-  world.add(floor);
+  hallFloor.rotation.x = -Math.PI / 2;
+  hallFloor.position.set(0, 0, 3);
+  secHall.add(hallFloor);
 
-  const grid = new THREE.GridHelper(80, 40, 0x388bfd, 0x30363d);
-  grid.position.y = 0.01;
-  world.add(grid);
+  const hallGrid = new THREE.GridHelper(24, 24, 0x388bfd, 0x30363d);
+  hallGrid.position.set(0, 0.01, 3);
+  secHall.add(hallGrid);
 
-  const pillarGeom = new THREE.BoxGeometry(1.6, 3.2, 1.6);
+  const hallWallMat = new THREE.MeshStandardMaterial({
+    color: 0x26303d,
+    roughness: 0.75,
+  });
+  // Murs latéraux et mur sud du Hall
+  secHall.add(createWall(0.5, wallHeight, 18, -12, wallY, 3, hallWallMat));
+  secHall.add(createWall(0.5, wallHeight, 18, 12, wallY, 3, hallWallMat));
+  secHall.add(createWall(24, wallHeight, 0.5, 0, wallY, 12, hallWallMat));
+  // Mur nord du Hall avec ouverture centrale (largeur 4 m) vers SEC_Couloir
+  secHall.add(createWall(10, wallHeight, 0.5, -7, wallY, -6, hallWallMat));
+  secHall.add(createWall(10, wallHeight, 0.5, 7, wallY, -6, hallWallMat));
+  secHall.add(createWall(4, 1.0, 0.5, 0, 3.7, -6, hallWallMat));
+
+  const pillarGeom = new THREE.BoxGeometry(1.2, 3.6, 1.2);
   const pillarMat = new THREE.MeshStandardMaterial({
     color: 0x2ea043,
     roughness: 0.55,
   });
-
-  const positions: ReadonlyArray<readonly [number, number]> = [
-    [-8, -8],
-    [8, -8],
-    [-8, 8],
-    [8, 8],
+  const pillarPositions: ReadonlyArray<readonly [number, number]> = [
+    [-6, -2],
+    [6, -2],
+    [-6, 7],
+    [6, 7],
   ];
-  for (let i = 0; i < positions.length; i++) {
-    const pos = positions[i];
+  for (let i = 0; i < pillarPositions.length; i++) {
+    const pos = pillarPositions[i];
     if (!pos) continue;
     const pillar = new THREE.Mesh(pillarGeom, pillarMat);
-    pillar.position.set(pos[0], 1.6, pos[1]);
-    world.add(pillar);
+    pillar.position.set(pos[0], 1.8, pos[1]);
+    secHall.add(pillar);
   }
+  world.add(secHall);
 
-  const centerArch = new THREE.Mesh(
-    new THREE.TorusGeometry(2.4, 0.22, 14, 40),
+  // --- Secteur 2 : SEC_Couloir ---
+  const secCouloir = new THREE.Group();
+  secCouloir.name = 'SEC_Couloir';
+  secCouloir.userData = { ambientGain: 0.7 };
+
+  const couloirFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.85 }),
+  );
+  couloirFloor.rotation.x = -Math.PI / 2;
+  couloirFloor.position.set(0, 0, -12);
+  secCouloir.add(couloirFloor);
+
+  const couloirWallMat = new THREE.MeshStandardMaterial({
+    color: 0x30363d,
+    roughness: 0.65,
+  });
+  secCouloir.add(createWall(0.5, wallHeight, 12, -4, wallY, -12, couloirWallMat));
+  secCouloir.add(createWall(0.5, wallHeight, 12, 4, wallY, -12, couloirWallMat));
+  // Mur nord du Couloir avec ouverture vers SEC_SalleSecrete
+  secCouloir.add(createWall(2.2, wallHeight, 0.5, -2.9, wallY, -18, couloirWallMat));
+  secCouloir.add(createWall(2.2, wallHeight, 0.5, 2.9, wallY, -18, couloirWallMat));
+  secCouloir.add(createWall(3.6, 1.0, 0.5, 0, 3.7, -18, couloirWallMat));
+
+  // Porte verrouillable visuelle (touche E ou F3)
+  const secretDoorMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 3.2, 0.25),
     new THREE.MeshStandardMaterial({
       color: 0xd29922,
+      roughness: 0.35,
+      metalness: 0.4,
+    }),
+  );
+  secretDoorMesh.name = 'SecretDoorVisual';
+  secretDoorMesh.position.set(0, 1.6, -18);
+  secretDoorMesh.visible = false; // Ouverte par défaut
+  secCouloir.add(secretDoorMesh);
+
+  const couloirArch = new THREE.Mesh(
+    new THREE.TorusGeometry(1.6, 0.16, 12, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0x58a6ff,
       roughness: 0.35,
       metalness: 0.3,
     }),
   );
-  centerArch.position.set(0, 2.8, -10);
-  world.add(centerArch);
+  couloirArch.position.set(0, 2.1, -12);
+  secCouloir.add(couloirArch);
+  world.add(secCouloir);
 
-  return world;
+  // --- Secteur 3 : SEC_SalleSecrete ---
+  const secSecret = new THREE.Group();
+  secSecret.name = 'SEC_SalleSecrete';
+  secSecret.userData = { ambientGain: 0.45 };
+
+  const secretFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1a1625, roughness: 0.8 }),
+  );
+  secretFloor.rotation.x = -Math.PI / 2;
+  secretFloor.position.set(0, 0, -24);
+  secSecret.add(secretFloor);
+
+  const secretWallMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2c59,
+    roughness: 0.55,
+  });
+  secSecret.add(createWall(0.5, wallHeight, 12, -7, wallY, -24, secretWallMat));
+  secSecret.add(createWall(0.5, wallHeight, 12, 7, wallY, -24, secretWallMat));
+  secSecret.add(createWall(14, wallHeight, 0.5, 0, wallY, -30, secretWallMat));
+
+  const artifact = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.3, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xf0883e,
+      emissive: 0x5a280a,
+      roughness: 0.25,
+      metalness: 0.6,
+    }),
+  );
+  artifact.position.set(0, 2.0, -24);
+  secSecret.add(artifact);
+  world.add(secSecret);
+
+  // --- Portails `PRT_` ---
+  world.add(createPortalQuad('PRT_Hall__Couloir', 4.0, 3.2, 0, 1.6, -6, true));
+  world.add(createPortalQuad(SECRET_DOOR_PORTAL_ID, 3.6, 3.2, 0, 1.6, -18, true));
+
+  // --- Volumes d'appartenance caméra `VOL_` ---
+  world.add(createVolumeBox('VOL_Hall', 24, 6, 18, 0, 3, 3, 1));
+  world.add(createVolumeBox('VOL_Couloir', 8, 6, 12, 0, 3, -12, 2));
+  world.add(createVolumeBox('VOL_SalleSecrete', 14, 6, 12, 0, 3, -24, 2));
+
+  // --- Colliders statiques `COL_` (masqués dès le parsing, prêts pour v0.3) ---
+  const colHall = new THREE.Mesh(
+    new THREE.BoxGeometry(24, 0.2, 18),
+    new THREE.MeshBasicMaterial(),
+  );
+  colHall.name = 'COL_Hall';
+  colHall.position.set(0, -0.1, 3);
+  colHall.userData = { surfaceTag: 'stone' };
+  world.add(colHall);
+
+  return { root: world, secretDoorMesh };
 }
 
 function buildStressGroup(cycleIndex: number): THREE.Group {
@@ -103,13 +284,13 @@ function buildStressGroup(cycleIndex: number): THREE.Group {
   group.name = `ScopedStressGroup_${cycleIndex}`;
 
   const count = 16;
-  const radius = 5.5;
+  const radius = 4.2;
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     const geom =
       i % 2 === 0
-        ? new THREE.BoxGeometry(0.9, 0.9, 0.9)
-        : new THREE.IcosahedronGeometry(0.55, 1);
+        ? new THREE.BoxGeometry(0.8, 0.8, 0.8)
+        : new THREE.IcosahedronGeometry(0.5, 1);
     const tex = createProceduralCanvasTexture(cycleIndex * 31 + i);
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
@@ -118,8 +299,8 @@ function buildStressGroup(cycleIndex: number): THREE.Group {
     const mesh = new THREE.Mesh(geom, mat);
     mesh.position.set(
       Math.cos(angle) * radius,
-      0.7 + (i % 3) * 0.55,
-      Math.sin(angle) * radius - 3,
+      0.7 + (i % 3) * 0.5,
+      Math.sin(angle) * radius + 2,
     );
     group.add(mesh);
   }
@@ -158,18 +339,39 @@ async function bootstrap(): Promise<void> {
   dirLight.position.set(12, 20, 10);
   engine.scene.add(dirLight);
 
-  // Monde procédural & avatar
-  const worldGroup = buildProceduralWorld();
+  // Monde procédural multi-secteurs & avatar
+  const { root: worldGroup, secretDoorMesh } = buildProceduralWorld();
   engine.scene.add(worldGroup);
   engine.memory.trackObject3D(worldGroup, 'sandbox:world');
+
+  const portalCuller = new PortalCuller({
+    maxDepth: 5,
+    enableDebugHelpers: false,
+  });
+  portalCuller.loadFromScene(worldGroup);
+
+  const toggleSecretDoor = (): void => {
+    const nextOpen = portalCuller.togglePortal(SECRET_DOOR_PORTAL_ID);
+    if (nextOpen === undefined) return;
+    secretDoorMesh.visible = !nextOpen;
+    setStatus(
+      `Portail ${SECRET_DOOR_PORTAL_ID} ${nextOpen ? 'OUVERT' : 'FERMÉ (occlusion active)'}`,
+    );
+  };
+
+  engine.events.on('sector:changed', ({ previous, current }) => {
+    setStatus(
+      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · F3 : Debug`,
+    );
+  });
 
   const avatar = createProceduralAvatar();
   engine.memory.trackObject3D(avatar, 'sandbox:player');
 
   const character = new BasicCharacterController({
     root: avatar,
-    initialPosition: new THREE.Vector3(0, 0, 6),
-    arenaHalfExtent: 38,
+    initialPosition: new THREE.Vector3(0, 0, 5),
+    arenaHalfExtent: 34,
   });
 
   const cameraRig = new BasicCameraRig({
@@ -249,6 +451,20 @@ async function bootstrap(): Promise<void> {
   });
 
   debugOverlay
+    .addToggle('Portal Culling', 'Wireframe Portals & VOL', false, (enabled) => {
+      portalCuller.setDebugHelpersVisible(enabled);
+    })
+    .addMetric('Portal Culling', 'Active Sector', () => {
+      return portalCuller.getStats().activeSectorId ?? 'Outside';
+    })
+    .addMetric('Portal Culling', 'Visible / Hidden', () => {
+      const s = portalCuller.getStats();
+      return `${s.visibleSectors} / ${s.hiddenSectors}`;
+    })
+    .addMetric('Portal Culling', 'BFS CPU (ms)', () => {
+      return portalCuller.getStats().lastTraversalMs.toFixed(3);
+    })
+    .addAction('Portal Culling', 'Toggle Secret Door (E)', toggleSecretDoor)
     .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
     .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles)
     .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
@@ -256,10 +472,11 @@ async function bootstrap(): Promise<void> {
       setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
     });
 
-  // Module léger de raccourci clavier `L` pour le stress-test VRAM même panneau F3 fermé
+  // Module léger de raccourcis clavier `L` (stress VRAM) et `E` (porte portail)
   engine
     .use(character)
     .use(cameraRig)
+    .use(portalCuller)
     .use(debugOverlay)
     .use({
       id: 'sandbox:shortcuts',
@@ -268,12 +485,15 @@ async function bootstrap(): Promise<void> {
         if (ctx.input.isActionJustPressed('stressTest')) {
           toggleStressGroup();
         }
+        if (ctx.input.isActionJustPressed('interact')) {
+          toggleSecretDoor();
+        }
       },
     });
 
   await engine.start();
   setStatus(
-    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — F3 pour Debug/VRAM/Noclip`,
+    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · F3 : Debug`,
   );
 
   window.addEventListener('beforeunload', () => {
