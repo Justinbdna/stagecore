@@ -1,0 +1,15 @@
+export {
+  SpatialAudio,
+  SPATIAL_AUDIO_TOKEN,
+  type AudioContextLike,
+  type AudioListenerLike,
+  type AudioParamLike,
+  type ExtendedAudioContextState,
+  type GainNodeLike,
+  type OscillatorNodeLike,
+  type PannerNodeLike,
+  type PositionalSourceHandle,
+  type PositionalSourceOptions,
+  type ProceduralBeaconHandle,
+  type SpatialAudioOptions,
+} from './SpatialAudio';
