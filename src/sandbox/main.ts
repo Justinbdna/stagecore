@@ -11,6 +11,7 @@ import {
   CameraRig,
   CharacterController,
 } from '../modules';
+import { RapierVehicleModule } from '../modules/rapier';
 import { DistanceCuller, InstancedBatcher, PortalCuller } from '../world';
 
 const STRESS_SCOPE = 'sandbox:stress';
@@ -59,6 +60,55 @@ function createProceduralAvatar(): THREE.Group {
   avatar.add(visor);
 
   return avatar;
+}
+
+function createProceduralVehicle(): {
+  chassisRoot: THREE.Group;
+  wheelMeshes: [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D];
+} {
+  const chassisRoot = new THREE.Group();
+  chassisRoot.name = 'SandboxVehicle';
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.6, 4.0),
+    new THREE.MeshStandardMaterial({
+      color: 0xf85149,
+      roughness: 0.35,
+      metalness: 0.45,
+    }),
+  );
+  chassisRoot.add(body);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 0.55, 1.9),
+    new THREE.MeshStandardMaterial({
+      color: 0x0d1117,
+      roughness: 0.2,
+      metalness: 0.6,
+    }),
+  );
+  cabin.position.set(0, 0.52, 0.15);
+  chassisRoot.add(cabin);
+
+  const wheelGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+  wheelGeom.rotateZ(Math.PI / 2);
+  const wheelMat = new THREE.MeshStandardMaterial({
+    color: 0x161b22,
+    roughness: 0.85,
+  });
+
+  const wheels: THREE.Object3D[] = [];
+  for (let i = 0; i < 4; i++) {
+    const wheel = new THREE.Mesh(wheelGeom, wheelMat);
+    wheel.name = `VehicleWheel_${i}`;
+    chassisRoot.add(wheel);
+    wheels.push(wheel);
+  }
+
+  return {
+    chassisRoot,
+    wheelMeshes: [wheels[0]!, wheels[1]!, wheels[2]!, wheels[3]!],
+  };
 }
 
 function createWall(
@@ -552,6 +602,27 @@ async function bootstrap(): Promise<void> {
     thirdPersonDistance: 5.0,
   });
 
+  // Véhicule procédural Rapier3D garé dans SEC_Hall (touche F pour monter/descendre)
+  const { chassisRoot: vehicleRoot, wheelMeshes } = createProceduralVehicle();
+  engine.memory.trackObject3D(vehicleRoot, 'sandbox:vehicle');
+
+  const vehicle = new RapierVehicleModule({
+    vehicleId: 'sandbox-buggy',
+    chassisRoot: vehicleRoot,
+    wheelMeshes,
+    initialPosition: new THREE.Vector3(-4, 0.9, 3),
+    staticColliders: worldGraph.colliders,
+  });
+
+  engine.input.bindKey('KeyF', 'toggleVehicle');
+
+  engine.events.on('vehicle:enter', ({ vehicleId }) => {
+    setStatus(`Conduite active (${vehicleId}) — ZQSD : conduire · Espace : frein · F : sortir`);
+  });
+  engine.events.on('vehicle:exit', ({ vehicleId }) => {
+    setStatus(`Sortie du véhicule (${vehicleId}) — Mode piéton actif`);
+  });
+
   let stressGroup: THREE.Group | null = null;
   let cycleCounter = 0;
 
@@ -673,13 +744,23 @@ async function bootstrap(): Promise<void> {
       const nextMode = cameraRig.cycleMode();
       setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
     })
+    .addMetric('Vehicle (Rapier3D)', 'Status', () =>
+      vehicle.isOccupied ? 'DRIVING' : 'PARKED',
+    )
+    .addMetric('Vehicle (Rapier3D)', 'Speed (km/h)', () =>
+      vehicle.speedKmh.toFixed(1),
+    )
+    .addAction('Vehicle (Rapier3D)', 'Enter / Exit Vehicle (F)', () => {
+      vehicle.toggleOccupancy();
+    })
     .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
     .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles);
 
-  // Module léger de raccourcis clavier `L` (stress VRAM) et `E` (porte portail)
+  // Module léger de raccourcis clavier `L` (stress VRAM), `E` (porte portail) et `F` (véhicule)
   engine
     .use(bvhRegistry)
     .use(character)
+    .use(vehicle)
     .use(cameraRig)
     .use(portalCuller)
     .use(distanceCuller)
@@ -694,6 +775,9 @@ async function bootstrap(): Promise<void> {
         }
         if (ctx.input.isActionJustPressed('interact')) {
           toggleSecretDoor();
+        }
+        if (ctx.input.isActionJustPressed('toggleVehicle')) {
+          vehicle.toggleOccupancy();
         }
       },
     });
