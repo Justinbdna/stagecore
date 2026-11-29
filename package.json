@@ -18,6 +18,14 @@
       "types": "./src/modules/rapier/index.ts",
       "import": "./src/modules/rapier/index.ts"
     },
+    "./modules/audio": {
+      "types": "./src/modules/audio/index.ts",
+      "import": "./src/modules/audio/index.ts"
+    },
+    "./modules/ui": {
+      "types": "./src/modules/ui/index.ts",
+      "import": "./src/modules/ui/index.ts"
+    },
     "./world": {
       "types": "./src/world/index.ts",
       "import": "./src/world/index.ts"

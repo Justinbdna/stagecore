@@ -36,10 +36,10 @@ jobs:
       - name: Build core (tree-shaking audit)
         run: npm run build:core
 
-      - name: Build BVH-only (0-byte Rapier tree-shaking audit)
+      - name: Build BVH-only (0-byte Rapier/Audio/UI tree-shaking audit)
         run: |
           npm run build:bvh-only
-          if grep -qi "rapier" dist-core/stagecore-core.js dist-bvh/stagecore-bvh.js; then
-            echo "ERROR: Rapier leaked into core or bvh-only bundle!"
+          if grep -Eqi "rapier|SpatialAudio|DialogueBridge" dist-core/stagecore-core.js dist-bvh/stagecore-bvh.js; then
+            echo "ERROR: Optional module (Rapier/SpatialAudio/DialogueBridge) leaked into core or bvh-only bundle!"
             exit 1
           fi

@@ -11,7 +11,9 @@ import {
   CameraRig,
   CharacterController,
 } from '../modules';
+import { SpatialAudio, type ProceduralBeaconHandle } from '../modules/audio';
 import { RapierVehicleModule } from '../modules/rapier';
+import { DialogueBridge } from '../modules/ui';
 import { DistanceCuller, InstancedBatcher, PortalCuller } from '../world';
 
 const STRESS_SCOPE = 'sandbox:stress';
@@ -289,6 +291,35 @@ function buildProceduralWorld(): ProceduralWorldResult {
   const platform2Visual = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.3, 3.0), platformMat);
   platform2Visual.position.set(1.2, 2.35, -1.5);
   secHall.add(platform2Visual);
+
+  // Balise audio spatiale procédurale & borne interactive dans SEC_Hall
+  const audioBeaconMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 16, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0x3fb950,
+      emissive: 0x1a7f37,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    }),
+  );
+  audioBeaconMesh.name = 'AudioBeaconVisual';
+  audioBeaconMesh.position.set(3.2, 1.4, 3.0);
+  audioBeaconMesh.userData = { noBatch: true };
+  secHall.add(audioBeaconMesh);
+
+  const terminalMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1.5, 0.6),
+    new THREE.MeshStandardMaterial({
+      color: 0x58a6ff,
+      emissive: 0x1f6feb,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+    }),
+  );
+  terminalMesh.name = 'InteractiveTerminalVisual';
+  terminalMesh.position.set(2.4, 0.75, 5.5);
+  terminalMesh.userData = { noBatch: true };
+  secHall.add(terminalMesh);
 
   // Petits props PROP_ dans SEC_Hall soumis au DistanceCuller
   for (let i = 0; i < 8; i++) {
@@ -623,6 +654,85 @@ async function bootstrap(): Promise<void> {
     setStatus(`Sortie du véhicule (${vehicleId}) — Mode piéton actif`);
   });
 
+  // --- Audio spatial (reprise Safari iOS "interrupted") & balise procédurale ---
+  const spatialAudio = new SpatialAudio({ masterVolume: 0.8 });
+  spatialAudio.setSectorAmbientGains(worldGraph);
+  let audioBeacon: ProceduralBeaconHandle | null = null;
+
+  const toggleAudioBeacon = (): void => {
+    if (!audioBeacon) {
+      audioBeacon = spatialAudio.createProceduralBeacon({
+        id: 'hall-beacon',
+        position: new THREE.Vector3(3.2, 1.4, 3.0),
+        frequencyHz: 261.63,
+        waveform: 'sine',
+        volume: 0.14,
+      });
+    }
+    const playing = audioBeacon?.toggle() ?? false;
+    setStatus(
+      `Balise audio spatiale ${playing ? 'ACTIVE' : 'COUPÉE'} (AudioContext: ${spatialAudio.state})`,
+    );
+  };
+
+  // --- Pont UI / Dialogues 100 % découplé (HTML/CSS pur piloté par EventBus) ---
+  engine.input.bindKey('KeyG', 'dialogueAction');
+  const dialogueBridge = new DialogueBridge({
+    defaultRadius: 4.0,
+    triggerAction: 'dialogueAction',
+  });
+  dialogueBridge.setReferenceTarget(avatar);
+  dialogueBridge.registerInteractable({
+    id: 'terminal-hall',
+    label: 'Borne StageCore [G]',
+    position: new THREE.Vector3(2.4, 1.0, 5.5),
+    radius: 4.0,
+    dialogueId: 'intro-hall',
+    lines: [
+      {
+        speaker: 'Borne StageCore',
+        text: 'Bienvenue dans le Sandbox v0.3 ! Ce dialogue est 100 % découplé du moteur via EventBus.',
+      },
+      {
+        speaker: 'Borne StageCore',
+        text: 'Active la balise sonore dans F3, teste la porte portail [E] ou conduis le buggy Rapier3D [F].',
+      },
+    ],
+  });
+
+  const dialogueBox = document.createElement('div');
+  dialogueBox.id = 'stagecore-dialogue-hud';
+  dialogueBox.style.cssText =
+    'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:540px;' +
+    'padding:12px 16px;border-radius:8px;background:rgba(13,17,23,0.92);color:#e6edf3;' +
+    'border:1px solid #30363d;font:14px/1.45 system-ui,sans-serif;z-index:9000;display:none;';
+  document.body.appendChild(dialogueBox);
+
+  engine.events.on('interact:focus', ({ label }) => {
+    if (!dialogueBridge.isDialogueOpen) {
+      dialogueBox.textContent = `Appuyez sur [G] — ${label}`;
+      dialogueBox.style.display = 'block';
+    }
+  });
+  engine.events.on('interact:blur', () => {
+    if (!dialogueBridge.isDialogueOpen) {
+      dialogueBox.style.display = 'none';
+    }
+  });
+  const renderDialogue = (speaker: string, text: string, idx: number, total: number): void => {
+    dialogueBox.textContent = `[${speaker}] ${text} (${idx + 1}/${total} — G pour continuer)`;
+    dialogueBox.style.display = 'block';
+  };
+  engine.events.on('dialogue:open', ({ speaker, text, lineIndex, totalLines }) => {
+    renderDialogue(speaker, text, lineIndex, totalLines);
+  });
+  engine.events.on('dialogue:advance', ({ speaker, text, lineIndex, totalLines }) => {
+    renderDialogue(speaker, text, lineIndex, totalLines);
+  });
+  engine.events.on('dialogue:close', () => {
+    dialogueBox.style.display = 'none';
+  });
+
   let stressGroup: THREE.Group | null = null;
   let cycleCounter = 0;
 
@@ -753,6 +863,18 @@ async function bootstrap(): Promise<void> {
     .addAction('Vehicle (Rapier3D)', 'Enter / Exit Vehicle (F)', () => {
       vehicle.toggleOccupancy();
     })
+    .addMetric('Spatial Audio & UI', 'AudioContext State', () => spatialAudio.state)
+    .addAction('Spatial Audio & UI', 'Toggle Audio Beacon', toggleAudioBeacon)
+    .addAction('Spatial Audio & UI', 'Interact / Advance Dialogue (G)', () => {
+      if (!dialogueBridge.triggerFocused()) {
+        dialogueBridge.openDialogue('intro-hall', [
+          {
+            speaker: 'Borne StageCore',
+            text: 'Dialogue déclenché depuis le panneau F3 (0 framework UI).',
+          },
+        ]);
+      }
+    })
     .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
     .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles);
 
@@ -764,6 +886,8 @@ async function bootstrap(): Promise<void> {
     .use(cameraRig)
     .use(portalCuller)
     .use(distanceCuller)
+    .use(dialogueBridge)
+    .use(spatialAudio)
     .use(hardwareProbe)
     .use(debugOverlay)
     .use({
