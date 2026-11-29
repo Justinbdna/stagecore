@@ -33,15 +33,18 @@ stagecore/
 │   │   ├── BasicCameraRig.ts      # Caméra FPS / TPS
 │   │   └── BasicCharacterController.ts # Déplacement strictement planaire X/Z (dérivé du yaw)
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
-│   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode
+│   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
 │   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
 │   │   ├── PortalCuller.ts        # Traversée BFS CPU en fenêtre NDC (0 alloc/frame, helpers F3)
+│   │   ├── InstancedBatcher.ts    # Batching local par secteur (THREE.InstancedMesh, EXT_mesh_gpu_instancing)
+│   │   ├── DistanceCuller.ts      # Culling par distance des props PROP_ coopérant avec PortalCuller
 │   │   └── index.ts               # Point d'entrée public (@stagecore/engine/world)
 │   └── sandbox/
-│       └── main.ts                # Scène multi-secteurs procédurale + stress-test VRAM (F3 / L / E)
+│       └── main.ts                # Scène multi-secteurs procédurale + batching + stress-test VRAM (F3 / L / E)
 └── tests/
     ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
-    └── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
+    ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
+    └── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
 ```
 
 ---
@@ -56,6 +59,10 @@ La couche `src/world/` repose sur une nomenclature stricte exportée depuis Blen
 | `PRT_<ZoneA>__<ZoneB>` | Quad planaire (2 triangles) | Portail reliant deux secteurs (masqué au parsing, fenêtre NDC) | `twoSided`, `isOpen` |
 | `COL_<ZoneId>` | Maillage simplifié | Collider statique masqué dès le parsing (`visible = false`), prêt v0.3 | `surfaceTag` |
 | `VOL_<ZoneId>` | Boîte / volume convexe | Délimite l'appartenance caméra (résolution par priorité) | `priority` |
+| `PROP_<Name>` | Maillage décoratif léger | Soumis au `DistanceCuller` (exclu du batching statique) | `cullDistance` |
+
+- **Batching local par secteur (`InstancedBatcher`) :** regroupe automatiquement les maillages statiques partageant le même couple `(geometry, material)` **au sein de chaque `SEC_<ZoneId>`** en `THREE.InstancedMesh` (sans jamais fusionner deux secteurs distincts), préserve les `InstancedMesh` natifs (`Alt+D` / `EXT_mesh_gpu_instancing`) et suit les ressources créées dans `MemoryManager` sous le scope `sector:<zoneId>`. Pour exclure un objet dynamique ou spécifique du batching, définir `userData.noBatch = true`.
+- **Culling par distance (`DistanceCuller`) :** masque les objets `PROP_` (ou portant `userData.cullDistance`) au-delà de leur rayon seuil via `distanceToSquared()` sans allocation par frame, en ignorant automatiquement les secteurs déjà masqués par `PortalCuller`.
 
 > [!WARNING]
 > **Garde-fou pipeline glTF :** les optimiseurs glTF aplatissent souvent la hiérarchie et suppriment les `extras` par défaut, ce qui casse le Sector/Portal Culling. Imposez toujours :
