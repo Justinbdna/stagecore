@@ -6,7 +6,11 @@ import {
   StageEngine,
   type QualityTier,
 } from '../core';
-import { BasicCameraRig, BasicCharacterController } from '../modules';
+import {
+  BVHColliderRegistry,
+  CameraRig,
+  CharacterController,
+} from '../modules';
 import { DistanceCuller, InstancedBatcher, PortalCuller } from '../world';
 
 const STRESS_SCOPE = 'sandbox:stress';
@@ -213,6 +217,29 @@ function buildProceduralWorld(): ProceduralWorldResult {
     secHall.add(lamp);
   }
 
+  // Rampe inclinée & 2 plateformes de saut dans SEC_Hall (visuels + COL_ correspondants)
+  const rampMat = new THREE.MeshStandardMaterial({
+    color: 0x388bfd,
+    roughness: 0.5,
+  });
+  const platformMat = new THREE.MeshStandardMaterial({
+    color: 0xa371f7,
+    roughness: 0.45,
+  });
+
+  const rampVisual = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 5.2), rampMat);
+  rampVisual.position.set(5.5, 0.75, 2.5);
+  rampVisual.rotation.x = THREE.MathUtils.degToRad(18);
+  secHall.add(rampVisual);
+
+  const platform1Visual = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 3.2), platformMat);
+  platform1Visual.position.set(5.5, 1.55, -1.5);
+  secHall.add(platform1Visual);
+
+  const platform2Visual = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.3, 3.0), platformMat);
+  platform2Visual.position.set(1.2, 2.35, -1.5);
+  secHall.add(platform2Visual);
+
   // Petits props PROP_ dans SEC_Hall soumis au DistanceCuller
   for (let i = 0; i < 8; i++) {
     const crate = new THREE.Mesh(propCrateGeom, propCrateMat);
@@ -337,15 +364,58 @@ function buildProceduralWorld(): ProceduralWorldResult {
   world.add(createVolumeBox('VOL_Couloir', 8, 6, 12, 0, 3, -12, 2));
   world.add(createVolumeBox('VOL_SalleSecrete', 14, 6, 12, 0, 3, -24, 2));
 
-  // --- Colliders statiques `COL_` (masqués dès le parsing, prêts pour v0.3) ---
-  const colHall = new THREE.Mesh(
-    new THREE.BoxGeometry(24, 0.2, 18),
-    new THREE.MeshBasicMaterial(),
+  // --- Colliders statiques `COL_` (masqués dès le parsing, exploités par BVHColliderRegistry) ---
+  const colMat = new THREE.MeshBasicMaterial();
+  const addColliderBox = (
+    name: string,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    surfaceTag: string,
+    rotX = 0,
+  ): void => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), colMat);
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    mesh.rotation.x = rotX;
+    mesh.userData = { surfaceTag };
+    world.add(mesh);
+  };
+
+  // Sols
+  addColliderBox('COL_Hall', 24, 0.4, 18, 0, -0.2, 3, 'stone');
+  addColliderBox('COL_Couloir', 8, 0.4, 12, 0, -0.2, -12, 'metal');
+  addColliderBox('COL_SalleSecrete', 14, 0.4, 12, 0, -0.2, -24, 'obsidian');
+
+  // Murs principaux du Hall, Couloir et SalleSecrete (collisions & anti-clipping caméra)
+  addColliderBox('COL_Hall__West', 0.5, wallHeight, 18, -12, wallY, 3, 'wall');
+  addColliderBox('COL_Hall__East', 0.5, wallHeight, 18, 12, wallY, 3, 'wall');
+  addColliderBox('COL_Hall__South', 24, wallHeight, 0.5, 0, wallY, 12, 'wall');
+  addColliderBox('COL_Hall__NorthL', 10, wallHeight, 0.5, -7, wallY, -6, 'wall');
+  addColliderBox('COL_Hall__NorthR', 10, wallHeight, 0.5, 7, wallY, -6, 'wall');
+  addColliderBox('COL_Couloir__West', 0.5, wallHeight, 12, -4, wallY, -12, 'wall');
+  addColliderBox('COL_Couloir__East', 0.5, wallHeight, 12, 4, wallY, -12, 'wall');
+  addColliderBox('COL_SalleSecrete__West', 0.5, wallHeight, 12, -7, wallY, -24, 'wall');
+  addColliderBox('COL_SalleSecrete__East', 0.5, wallHeight, 12, 7, wallY, -24, 'wall');
+  addColliderBox('COL_SalleSecrete__North', 14, wallHeight, 0.5, 0, wallY, -30, 'wall');
+
+  // Rampe inclinée & 2 plateformes de saut
+  addColliderBox(
+    'COL_Hall__Ramp',
+    3.2,
+    0.25,
+    5.2,
+    5.5,
+    0.75,
+    2.5,
+    'ramp',
+    THREE.MathUtils.degToRad(18),
   );
-  colHall.name = 'COL_Hall';
-  colHall.position.set(0, -0.1, 3);
-  colHall.userData = { surfaceTag: 'stone' };
-  world.add(colHall);
+  addColliderBox('COL_Hall__Platform1', 3.2, 0.3, 3.2, 5.5, 1.55, -1.5, 'platform');
+  addColliderBox('COL_Hall__Platform2', 3.0, 0.3, 3.0, 1.2, 2.35, -1.5, 'platform');
 
   return { root: world, secretDoorMesh };
 }
@@ -462,20 +532,24 @@ async function bootstrap(): Promise<void> {
     );
   });
 
+  const bvhRegistry = new BVHColliderRegistry();
+  bvhRegistry.addColliderNodes(worldGraph.colliders);
+
   const avatar = createProceduralAvatar();
   engine.memory.trackObject3D(avatar, 'sandbox:player');
 
-  const character = new BasicCharacterController({
+  const character = new CharacterController({
     root: avatar,
-    initialPosition: new THREE.Vector3(0, 0, 5),
-    arenaHalfExtent: 34,
+    colliderRegistry: bvhRegistry,
+    initialPosition: new THREE.Vector3(0, 0.05, 5),
   });
 
-  const cameraRig = new BasicCameraRig({
+  const cameraRig = new CameraRig({
     mode: 'fps',
     target: avatar,
+    colliderRegistry: bvhRegistry,
     eyeHeight: 1.65,
-    thirdPersonDistance: 5.5,
+    thirdPersonDistance: 5.0,
   });
 
   let stressGroup: THREE.Group | null = null;
@@ -589,15 +663,22 @@ async function bootstrap(): Promise<void> {
     .addAction('Hardware Probe', 'Simulate Tier Change', () => {
       hardwareProbe.cycleTierForDebug('gpu-vertex');
     })
-    .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
-    .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles)
-    .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
-      const nextMode = cameraRig.toggleMode();
+    .addMetric('Camera & Physics', 'Camera Mode', () => cameraRig.getMode().toUpperCase())
+    .addMetric('Camera & Physics', 'Grounded', () => (character.isGrounded ? 'YES' : 'NO'))
+    .addMetric('Camera & Physics', 'Camera Anti-Clip', () =>
+      cameraRig.isAntiClippingActive() ? 'ACTIVE' : 'OFF',
+    )
+    .addMetric('Camera & Physics', 'BVH Colliders', () => bvhRegistry.colliderCount)
+    .addAction('Camera & Physics', 'Cycle Camera Mode (V)', () => {
+      const nextMode = cameraRig.cycleMode();
       setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
-    });
+    })
+    .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
+    .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles);
 
   // Module léger de raccourcis clavier `L` (stress VRAM) et `E` (porte portail)
   engine
+    .use(bvhRegistry)
     .use(character)
     .use(cameraRig)
     .use(portalCuller)
