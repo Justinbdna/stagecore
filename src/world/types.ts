@@ -122,3 +122,52 @@ export interface PortalCullerStats {
   readonly evaluatedPortals: number;
   readonly lastTraversalMs: number;
 }
+
+/**
+ * Options de l'`InstancedBatcher` local par secteur.
+ */
+export interface InstancedBatcherOptions {
+  /** Nombre minimal de meshes identiques dans un même secteur pour créer un `InstancedMesh` (défaut : `2`). */
+  readonly minInstances?: number;
+  /** Préfixe de scope pour le tracking `MemoryManager` (défaut : `'sector:'`). */
+  readonly scopePrefix?: string;
+}
+
+/**
+ * Statistiques produites par l'`InstancedBatcher`.
+ */
+export interface InstancedBatcherStats {
+  readonly sectorsProcessed: number;
+  readonly meshesBatched: number;
+  readonly instancedMeshesCreated: number;
+  readonly existingInstancedMeshes: number;
+  readonly drawCallsSaved: number;
+}
+
+/**
+ * Options du `DistanceCuller`.
+ */
+export interface DistanceCullerOptions {
+  /** Distance maximale par défaut (en mètres) pour les objets `PROP_` sans `userData.cullDistance` (défaut : `25`). */
+  readonly defaultCullDistance?: number;
+  /** Intervalle en nombre de frames entre deux passes d'évaluation (défaut : `2`). */
+  readonly updateIntervalFrames?: number;
+  /** Déplacement caméra minimal (mètres) avant réévaluation hors intervalle forcé (défaut : `0.05`). */
+  readonly positionThreshold?: number;
+  /** Facteur multiplicateur global appliqué aux distances seuils (défaut : `1.0`). */
+  readonly distanceScale?: number;
+  /** Priorité du module `IStageModule` (défaut : `45`, juste après `PortalCuller` = 40). */
+  readonly priority?: number;
+}
+
+/**
+ * Statistiques temps réel du `DistanceCuller`.
+ */
+export interface DistanceCullerStats {
+  readonly totalProps: number;
+  readonly evaluatedProps: number;
+  readonly propsVisible: number;
+  readonly propsCulled: number;
+  readonly propsSkippedBySector: number;
+  readonly distanceScale: number;
+}
