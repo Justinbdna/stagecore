@@ -13,6 +13,10 @@
     "./modules": {
       "types": "./src/modules/index.ts",
       "import": "./src/modules/index.ts"
+    },
+    "./world": {
+      "types": "./src/world/index.ts",
+      "import": "./src/world/index.ts"
     }
   },
   "scripts": {

@@ -21,9 +21,24 @@ interface DebugCustomAction {
   readonly action: () => void;
 }
 
+interface DebugCustomToggle {
+  readonly folder: string;
+  readonly label: string;
+  readonly state: { value: boolean };
+  readonly onChange: (value: boolean) => void;
+}
+
+interface DebugCustomMetric {
+  readonly folder: string;
+  readonly label: string;
+  readonly getter: () => string | number;
+  readonly state: { value: string | number };
+}
+
 interface LilGuiControllerLike {
   name(label: string): LilGuiControllerLike;
   listen(): LilGuiControllerLike;
+  disable?(): LilGuiControllerLike;
   onChange(cb: (value: unknown) => void): LilGuiControllerLike;
 }
 
@@ -63,6 +78,8 @@ export class DebugOverlay implements IStageModule {
   private readonly toggleKeyCode: string;
   private readonly onNoclipChange?: (enabled: boolean) => void;
   private readonly customActions: DebugCustomAction[] = [];
+  private readonly customToggles: DebugCustomToggle[] = [];
+  private readonly customMetrics: DebugCustomMetric[] = [];
 
   private ctx: StageEngineContext | null = null;
   private visible = false;
@@ -114,6 +131,43 @@ export class DebugOverlay implements IStageModule {
     return this;
   }
 
+  public addToggle(
+    folder: string,
+    label: string,
+    initialValue: boolean,
+    onChange: (value: boolean) => void,
+  ): this {
+    const entry: DebugCustomToggle = {
+      folder,
+      label,
+      state: { value: initialValue },
+      onChange,
+    };
+    this.customToggles.push(entry);
+    if (this.initializedUI && this.gui) {
+      this.mountCustomToggle(entry);
+    }
+    return this;
+  }
+
+  public addMetric(
+    folder: string,
+    label: string,
+    getter: () => string | number,
+  ): this {
+    const entry: DebugCustomMetric = {
+      folder,
+      label,
+      getter,
+      state: { value: getter() },
+    };
+    this.customMetrics.push(entry);
+    if (this.initializedUI && this.gui) {
+      this.mountCustomMetric(entry);
+    }
+    return this;
+  }
+
   public setNoclip(enabled: boolean): void {
     if (this.noclipState.enabled === enabled) return;
     this.noclipState.enabled = enabled;
@@ -154,6 +208,13 @@ export class DebugOverlay implements IStageModule {
     this.metrics.textures = info.memory.textures;
     this.metrics.trackedScopes =
       ctx.memory instanceof MemoryManager ? ctx.memory.getCounts().scopes : 0;
+
+    for (let i = 0; i < this.customMetrics.length; i++) {
+      const metric = this.customMetrics[i];
+      if (metric) {
+        metric.state.value = metric.getter();
+      }
+    }
   }
 
   public onDispose(): void {
@@ -224,6 +285,16 @@ export class DebugOverlay implements IStageModule {
         .add(this.noclipState, 'speed', 2, 60, 1)
         .name('Noclip Speed');
 
+      for (let i = 0; i < this.customToggles.length; i++) {
+        const entry = this.customToggles[i];
+        if (entry) this.mountCustomToggle(entry);
+      }
+
+      for (let i = 0; i < this.customMetrics.length; i++) {
+        const entry = this.customMetrics[i];
+        if (entry) this.mountCustomMetric(entry);
+      }
+
       for (let i = 0; i < this.customActions.length; i++) {
         const entry = this.customActions[i];
         if (entry) this.mountCustomAction(entry);
@@ -236,15 +307,40 @@ export class DebugOverlay implements IStageModule {
     }
   }
 
-  private mountCustomAction(entry: DebugCustomAction): void {
-    if (!this.gui) return;
-    let folder = this.customFolders.get(entry.folder);
+  private getOrCreateCustomFolder(name: string): LilGuiLike | null {
+    if (!this.gui) return null;
+    let folder = this.customFolders.get(name);
     if (!folder) {
-      folder = this.gui.addFolder(entry.folder);
-      this.customFolders.set(entry.folder, folder);
+      folder = this.gui.addFolder(name);
+      this.customFolders.set(name, folder);
     }
+    return folder;
+  }
+
+  private mountCustomAction(entry: DebugCustomAction): void {
+    const folder = this.getOrCreateCustomFolder(entry.folder);
+    if (!folder) return;
     const target = { run: entry.action };
     folder.add(target, 'run').name(entry.label);
+  }
+
+  private mountCustomToggle(entry: DebugCustomToggle): void {
+    const folder = this.getOrCreateCustomFolder(entry.folder);
+    if (!folder) return;
+    folder
+      .add(entry.state, 'value')
+      .name(entry.label)
+      .listen()
+      .onChange((val: unknown) => {
+        entry.onChange(Boolean(val));
+      });
+  }
+
+  private mountCustomMetric(entry: DebugCustomMetric): void {
+    const folder = this.getOrCreateCustomFolder(entry.folder);
+    if (!folder) return;
+    const controller = folder.add(entry.state, 'value').name(entry.label).listen();
+    controller.disable?.();
   }
 
   private syncVisibility(): void {
