@@ -32,11 +32,35 @@ stagecore/
 │   ├── modules/                   # Modules optionnels découplés (ServiceToken)
 │   │   ├── BasicCameraRig.ts      # Caméra FPS / TPS
 │   │   └── BasicCharacterController.ts # Déplacement strictement planaire X/Z (dérivé du yaw)
+│   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
+│   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode
+│   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
+│   │   ├── PortalCuller.ts        # Traversée BFS CPU en fenêtre NDC (0 alloc/frame, helpers F3)
+│   │   └── index.ts               # Point d'entrée public (@stagecore/engine/world)
 │   └── sandbox/
-│       └── main.ts                # Scène procédurale + stress-test VRAM scopé (F3 / touche L)
+│       └── main.ts                # Scène multi-secteurs procédurale + stress-test VRAM (F3 / L / E)
 └── tests/
-    └── core.test.ts               # Tests unitaires Vitest (EventBus, EngineLoop, MemoryManager, Planaire)
+    ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
+    └── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
 ```
+
+---
+
+## Conventions Blender / glTF (`src/world/`)
+
+La couche `src/world/` repose sur une nomenclature stricte exportée depuis Blender :
+
+| Préfixe | Type glTF | Rôle dans StageCore | Métadonnées `userData` / `extras` |
+| :--- | :--- | :--- | :--- |
+| `SEC_<ZoneId>` | Empty / Groupe racine | Conteneur visuel exclusif d'un secteur | `chunkUrl`, `ambientGain` |
+| `PRT_<ZoneA>__<ZoneB>` | Quad planaire (2 triangles) | Portail reliant deux secteurs (masqué au parsing, fenêtre NDC) | `twoSided`, `isOpen` |
+| `COL_<ZoneId>` | Maillage simplifié | Collider statique masqué dès le parsing (`visible = false`), prêt v0.3 | `surfaceTag` |
+| `VOL_<ZoneId>` | Boîte / volume convexe | Délimite l'appartenance caméra (résolution par priorité) | `priority` |
+
+> [!WARNING]
+> **Garde-fou pipeline glTF :** les optimiseurs glTF aplatissent souvent la hiérarchie et suppriment les `extras` par défaut, ce qui casse le Sector/Portal Culling. Imposez toujours :
+> - `gltf-transform optimize --flatten false --join false`
+> - `gltfpack -ke` (conservation des `extras` et des nœuds nommés)
 
 ---
 
@@ -80,8 +104,9 @@ npm run build:core
 | `Espace` / `A` | Saut vertical |
 | `Shift` | Sprint |
 | `V` | Basculer FPS / TPS |
+| `E` | Ouvrir / fermer la porte du portail `PRT_Couloir__SalleSecrete` (occlusion dynamique) |
 | `L` | Charger / décharger le groupe scopé (`sandbox:stress`) |
-| `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, cycle 10× VRAM) |
+| `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
 
 ---
 
