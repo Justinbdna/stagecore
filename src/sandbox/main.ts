@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { DebugOverlay, StageEngine } from '../core';
+import {
+  DebugOverlay,
+  HardwareProbe,
+  QUALITY_TIER_LABELS,
+  StageEngine,
+  type QualityTier,
+} from '../core';
 import { BasicCameraRig, BasicCharacterController } from '../modules';
 import { DistanceCuller, InstancedBatcher, PortalCuller } from '../world';
 
@@ -424,6 +430,21 @@ async function bootstrap(): Promise<void> {
   });
   distanceCuller.loadFromGraph(worldGraph);
 
+  const hardwareProbe = new HardwareProbe({
+    initialTier: 2,
+    windowSize: 30,
+    minSamplesBeforeDecision: 20,
+  });
+
+  engine.events.on('hardware:tierChanged', ({ reason, level }) => {
+    const tier = Math.max(0, Math.min(2, level)) as QualityTier;
+    const scale = tier === 2 ? 1.0 : tier === 1 ? 0.7 : 0.45;
+    distanceCuller.setDistanceScale(scale);
+    setStatus(
+      `Palier qualité : ${QUALITY_TIER_LABELS[tier]} (${reason}) — Distance PROP_ ×${scale.toFixed(2)}`,
+    );
+  });
+
   engine.memory.trackObject3D(worldGroup, 'sandbox:world');
 
   const toggleSecretDoor = (): void => {
@@ -557,6 +578,17 @@ async function bootstrap(): Promise<void> {
       'Props Skipped (Sector)',
       () => distanceCuller.getStats().propsSkippedBySector,
     )
+    .addMetric('Hardware Probe', 'Quality Tier', () => hardwareProbe.getStats().tierLabel)
+    .addMetric('Hardware Probe', 'Diagnostic', () => hardwareProbe.getStats().diagnostic)
+    .addMetric('Hardware Probe', 'CPU Frame (ms)', () =>
+      hardwareProbe.getStats().avgCpuFrameMs.toFixed(2),
+    )
+    .addMetric('Hardware Probe', 'Frame Interval (ms)', () =>
+      hardwareProbe.getStats().avgFrameIntervalMs.toFixed(2),
+    )
+    .addAction('Hardware Probe', 'Simulate Tier Change', () => {
+      hardwareProbe.cycleTierForDebug('gpu-vertex');
+    })
     .addAction('VRAM Scope Test', 'Toggle Scoped Group (L)', toggleStressGroup)
     .addAction('VRAM Scope Test', 'Run 10x Load/Unload Cycle', runTenCycles)
     .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
@@ -570,6 +602,7 @@ async function bootstrap(): Promise<void> {
     .use(cameraRig)
     .use(portalCuller)
     .use(distanceCuller)
+    .use(hardwareProbe)
     .use(debugOverlay)
     .use({
       id: 'sandbox:shortcuts',
