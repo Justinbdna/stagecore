@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { EngineLoop } from '../src/core/EngineLoop';
+import { EventBus } from '../src/core/EventBus';
+import { MemoryManager } from '../src/core/MemoryManager';
+import type {
+  IInputState,
+  ServiceToken,
+  StageEngineContext,
+} from '../src/core/types';
+import { BasicCameraRig } from '../src/modules/BasicCameraRig';
+import { BasicCharacterController } from '../src/modules/BasicCharacterController';
+
+describe('EventBus', () => {
+  it('supports on, unsubscribe, once, safe mid-emit removal, and clear', () => {
+    const bus = new EventBus();
+    const received: string[] = [];
+
+    const offResize = bus.on('engine:resize', ({ width, height }) => {
+      received.push(`resize:${width}x${height}`);
+    });
+    bus.once('engine:ready', () => {
+      received.push('ready-once');
+    });
+
+    bus.emit('engine:ready');
+    bus.emit('engine:ready');
+    bus.emit('engine:resize', { width: 1280, height: 720, dpr: 1.5 });
+
+    offResize();
+    bus.emit('engine:resize', { width: 800, height: 600, dpr: 1 });
+
+    expect(received).toEqual(['ready-once', 'resize:1280x720']);
+    expect(bus.listenerCount()).toBe(0);
+
+    // Unsubscribe inside listener must not skip sibling listener
+    const calls: string[] = [];
+    let unsubA: () => void = () => {};
+    unsubA = bus.on('sector:changed', () => {
+      calls.push('A');
+      unsubA();
+    });
+    bus.on('sector:changed', () => {
+      calls.push('B');
+    });
+
+    bus.emit('sector:changed', { previous: null, current: 'hall' });
+    expect(calls).toEqual(['A', 'B']);
+
+    bus.clear();
+    expect(bus.listenerCount()).toBe(0);
+  });
+});
+
+describe('EngineLoop', () => {
+  it('runs identical fixed steps over 1 second at 60 Hz and 120 Hz ProMotion', () => {
+    const simulate = (hz: number) => {
+      let fixedSteps = 0;
+      let position = 0;
+      const alphas: number[] = [];
+
+      const loop = new EngineLoop(
+        {
+          onFixedUpdate: (fixedDt) => {
+            fixedSteps++;
+            position += 6 * fixedDt;
+          },
+          onUpdate: (_dt, alpha) => {
+            alphas.push(alpha);
+          },
+          onRender: () => {},
+        },
+        { fixedDt: 1 / 60 },
+      );
+
+      for (let i = 0; i < hz; i++) {
+        loop.tick(1 / hz);
+      }
+      return { fixedSteps, position, alphas };
+    };
+
+    const run60 = simulate(60);
+    const run120 = simulate(120);
+
+    expect(run60.fixedSteps).toBe(60);
+    expect(run120.fixedSteps).toBe(60);
+    expect(run60.position).toBeCloseTo(run120.position, 6);
+    // À 120 Hz, les frames impaires produisent un alpha ~ 0.5 avant le prochain fixed step
+    expect(run120.alphas[0]).toBeCloseTo(0.5, 5);
+  });
+
+  it('clamps huge frame spikes to prevent spiral of death', () => {
+    let steps = 0;
+    const loop = new EngineLoop(
+      {
+        onFixedUpdate: () => {
+          steps++;
+        },
+        onUpdate: () => {},
+        onRender: () => {},
+      },
+      { fixedDt: 1 / 60, maxFrameDt: 0.1, maxSubSteps: 4 },
+    );
+
+    const result = loop.tick(5.0);
+    expect(result.steps).toBe(4);
+    expect(steps).toBe(4);
+    expect(result.alpha).toBeGreaterThanOrEqual(0);
+    expect(result.alpha).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('MemoryManager', () => {
+  it('returns tracked counts to 0 across 10 scoped load/unload cycles and zeroes offscreen 2D canvases', () => {
+    const bus = new EventBus();
+    const memory = new MemoryManager(bus);
+    const purgeEvents: Array<{
+      geometries: number;
+      textures: number;
+      scope: string;
+    }> = [];
+
+    bus.on('memory:purged', (payload) => {
+      purgeEvents.push(payload);
+    });
+
+    for (let cycle = 0; cycle < 10; cycle++) {
+      const group = new THREE.Group();
+      const geomDisposes: Array<ReturnType<typeof vi.spyOn>> = [];
+      const matDisposes: Array<ReturnType<typeof vi.spyOn>> = [];
+      const texDisposes: Array<ReturnType<typeof vi.spyOn>> = [];
+      const mockCanvases: Array<{ width: number; height: number }> = [];
+
+      for (let i = 0; i < 4; i++) {
+        const geom = new THREE.BoxGeometry(1, 1, 1);
+        const mockCanvas = {
+          width: 128,
+          height: 128,
+          getContext: () => ({}),
+        };
+        const tex = new THREE.Texture(mockCanvas as unknown as TexImageSource);
+        const mat = new THREE.MeshStandardMaterial({ map: tex });
+
+        geomDisposes.push(vi.spyOn(geom, 'dispose'));
+        matDisposes.push(vi.spyOn(mat, 'dispose'));
+        texDisposes.push(vi.spyOn(tex, 'dispose'));
+        mockCanvases.push(mockCanvas);
+
+        group.add(new THREE.Mesh(geom, mat));
+      }
+
+      memory.trackObject3D(group, 'stress:cycle');
+
+      const loaded = memory.getCounts();
+      expect(loaded.geometries).toBe(4);
+      expect(loaded.materials).toBe(4);
+      expect(loaded.textures).toBe(4);
+      expect(loaded.scopes).toBe(1);
+
+      memory.releaseScope('stress:cycle');
+
+      for (const spy of geomDisposes) expect(spy).toHaveBeenCalledTimes(1);
+      for (const spy of matDisposes) expect(spy).toHaveBeenCalledTimes(1);
+      for (const spy of texDisposes) expect(spy).toHaveBeenCalledTimes(1);
+      for (const canvas of mockCanvases) {
+        expect(canvas.width).toBe(0);
+        expect(canvas.height).toBe(0);
+      }
+
+      const after = memory.getCounts();
+      expect(after.geometries).toBe(0);
+      expect(after.materials).toBe(0);
+      expect(after.textures).toBe(0);
+      expect(after.total).toBe(0);
+      expect(after.scopes).toBe(0);
+    }
+
+    expect(purgeEvents).toHaveLength(10);
+    expect(purgeEvents[9]).toEqual({
+      geometries: 4,
+      textures: 4,
+      scope: 'stress:cycle',
+    });
+  });
+
+  it('preserves resources shared across scopes until the last referencing scope is released', () => {
+    const memory = new MemoryManager();
+    const sharedGeom = new THREE.BoxGeometry(1, 1, 1);
+    const disposeSpy = vi.spyOn(sharedGeom, 'dispose');
+
+    memory.track(sharedGeom, 'scope:a');
+    memory.track(sharedGeom, 'scope:b');
+
+    memory.releaseScope('scope:a');
+    expect(disposeSpy).not.toHaveBeenCalled();
+    expect(memory.getCounts().geometries).toBe(1);
+
+    memory.releaseScope('scope:b');
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+    expect(memory.getCounts().total).toBe(0);
+  });
+});
+
+describe('BasicCharacterController (planar X/Z projection)', () => {
+  it('never flies upward when moving forward while looking straight up at +80 degrees', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 100);
+    const events = new EventBus();
+    const memory = new MemoryManager(events);
+    const services = new Map<symbol, unknown>();
+
+    const input: IInputState = {
+      moveX: 0,
+      moveY: 1, // Avancer plein gaz
+      lookX: 0,
+      lookY: 0,
+      isActionPressed: () => false,
+      isActionJustPressed: () => false,
+    };
+
+    const ctx: StageEngineContext = {
+      scene,
+      renderer: {} as THREE.WebGLRenderer,
+      camera,
+      events,
+      memory,
+      input,
+      registerService: <T>(token: ServiceToken<T>, instance: T) => {
+        services.set(token, instance);
+      },
+      getService: <T>(token: ServiceToken<T>) =>
+        services.get(token) as T | undefined,
+    };
+
+    const controller = new BasicCharacterController({
+      initialPosition: new THREE.Vector3(0, 0, 0),
+      moveSpeed: 6,
+    });
+    const rig = new BasicCameraRig({
+      mode: 'fps',
+      target: controller.root,
+      initialYaw: 0,
+      initialPitch: THREE.MathUtils.degToRad(80), // Regard vers le plafond
+    });
+
+    controller.onInit(ctx);
+    rig.onInit(ctx);
+
+    for (let i = 0; i < 60; i++) {
+      controller.onFixedUpdate(1 / 60, ctx);
+    }
+    controller.onUpdate(1 / 60, 1, ctx);
+
+    const pos = controller.getPosition();
+    expect(pos.y).toBe(0);
+    expect(pos.z).toBeCloseTo(-6, 5);
+    expect(pos.x).toBeCloseTo(0, 5);
+  });
+});
