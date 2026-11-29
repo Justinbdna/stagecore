@@ -93,3 +93,16 @@ npm run build:core
   - Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`), BFS Portal Culling CPU, `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`), `DistanceCuller`, pipeline baké `uv1` + `PMREMGenerator` + `compileAsync()`, sonde DPR & paliers matériels sans resize canvas iOS.
 - **v0.3 — Modules optionnels & physique hybride** :
   - `CharacterController` sur `three-mesh-bvh`, `CameraRig` anti-clipping BVH, `RapierVehicleModule` (`@dimforge/rapier3d-compat`), `SpatialAudio` (reprise état `"interrupted"` Safari iOS), pont UI/Dialogues.
+
+---
+
+## Workflow Git & Contribution
+
+Le dépôt applique une discipline stricte :
+
+**`1 Issue = 1 branche dédiée (feat/..., fix/..., ci/...) = 1 Pull Request validée par la CI avant fusion sur main`**
+
+1. Créer ou sélectionner une Issue GitHub décrivant le périmètre et les critères d'acceptation.
+2. Créer une branche dédiée depuis `main` (`feat/...`, `fix/...`, `ci/...`, `docs/...`).
+3. Respecter les **Conventional Commits** et vérifier localement `npm run typecheck`, `npm test`, `npm run build` et `npm run build:core`.
+4. Ouvrir une Pull Request référençant l'Issue (`Closes #<numéro>`) et attendre que tous les checks GitHub Actions soient verts avant de fusionner (`squash & merge`).
