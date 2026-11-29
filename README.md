@@ -1,4 +1,4 @@
-# StageCore (v0.1)
+# StageCore (v0.2)
 
 **StageCore** est un micro-moteur 3D modulaire en **TypeScript strict pur** (sans React, sans éditeur visuel propriétaire), bâti sur **Vite** et **Three.js (WebGL2)** avec une discipline stricte d'optimisation **Safari iOS / mobile**.
 
@@ -8,7 +8,7 @@ Issu d'une extraction chirurgicale des briques techniques éprouvées de *Popcor
 
 ---
 
-## Architecture v0.1
+## Architecture v0.2
 
 StageCore repose sur une architecture **`IStageModule` orientée services** avec `"sideEffects": false` pour un tree-shaking à **0 Ko** des modules non importés.
 
@@ -17,15 +17,17 @@ stagecore/
 ├── docs/
 │   └── ARCHITECTURE_AUDIT.md      # Bible d'architecture (audit Deep Research & garde-fous iOS)
 ├── public/
+│   ├── basis/                     # Transcodeur Basis Universal KTX2 auto-hébergé (aligné sur Three.js)
 │   └── draco/                     # Décodeurs Draco auto-hébergés (alignés sur Three.js)
 ├── src/
-│   ├── core/                      # Noyau strict (0 import statique vers src/modules/)
+│   ├── core/                      # Noyau strict (0 import statique vers src/modules/ ou src/world/)
 │   │   ├── types.ts               # IStageModule, StageEngineContext, ServiceToken, StageEventMap
 │   │   ├── StageEngine.ts         # Orchestrateur orienté services (engine.use(module))
 │   │   ├── EngineLoop.ts          # Pas fixe (fixedDt) découplé + fraction d'interpolation alpha
 │   │   ├── RendererManager.ts     # WebGLRenderer SRGBColorSpace + DPR verrouillé (anti WebKit #219780)
 │   │   ├── InputManager.ts        # Clavier/Souris (PointerLock défensif + fallback) + Nipple.js + Gamepad
-│   │   ├── AssetLoader.ts         # GLTF/GLB + Draco (prêt Meshopt/KTX2) + tracking MemoryManager
+│   │   ├── AssetLoader.ts         # GLTF/GLB + Draco + KTX2 (/basis/) + Meshopt + compileAsync() + PMREM
+│   │   ├── HardwareProbe.ts       # Sonde matérielle adaptative CPU/GPU (0 timer GPU, garde-fou iOS)
 │   │   ├── MemoryManager.ts       # Registre scopé (.dispose() + reset canvas 2D hors écran iOS Jetsam)
 │   │   ├── EventBus.ts            # Bus typé extensible par TypeScript declaration merging
 │   │   └── DebugOverlay.ts        # Panneau F3 lazy-loaded (Stats.js, lil-gui, VRAM, Noclip)
@@ -44,7 +46,8 @@ stagecore/
 └── tests/
     ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
     ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
-    └── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
+    ├── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
+    └── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
 ```
 
 ---
@@ -71,12 +74,14 @@ La couche `src/world/` repose sur une nomenclature stricte exportée depuis Blen
 
 ---
 
-## Garde-fous Safari iOS intégrés dès la v0.1
+## Garde-fous Safari iOS & Adaptation matérielle (v0.1 → v0.2)
 
-1. **WebKit Bug #219780 (fuite mémoire au redimensionnement `<canvas>`) :** `RendererManager` verrouille le `pixelRatio` **une seule fois au boot** (`Math.min(window.devicePixelRatio, 1.5)`) et interdit tout redimensionnement dynamique dans la boucle de rendu.
-2. **Protection Jetsam (surfaces canvas 2D) :** `MemoryManager` remet explicitement à zéro (`width = 0; height = 0`) les `<canvas>` 2D hors écran et appelle `.close()` sur les `ImageBitmap` avant `.dispose()` de chaque texture.
-3. **Déterminisme 60 Hz / 120 Hz ProMotion :** `EngineLoop` découple `onFixedUpdate(fixedDt)` de `onUpdate(dt, alpha, ctx)` avec clamp anti-spiral of death.
-4. **Pointer Lock défensif :** `InputManager` tente `requestPointerLock({ unadjustedMovement: true })` avec repli automatique sans option puis fallback drag-to-look souris/tactile.
+1. **WebKit Bug #219780 (fuite mémoire au redimensionnement `<canvas>`) :** `RendererManager` verrouille le `pixelRatio` au boot (`Math.min(window.devicePixelRatio, 1.5)`), et `HardwareProbe` garantit sur iOS/WebKit qu'au plus **un seul** ajustement de DPR après la sonde initiale est autorisé (zéro `setPixelRatio`/`setSize` en boucle).
+2. **Sonde matérielle sans timer GPU (`HardwareProbe`) :** mesure `cpuFrameMs` et `frameIntervalMs` sur fenêtre glissante pré-allouée (`Float32Array`, 0 allocation/frame), distingue `cpu`, `gpu-fill` et `gpu-vertex` sans jamais utiliser `EXT_disjoint_timer_query_webgl2`, et émet `'hardware:tierChanged'` sur l'`EventBus` (ex. pilotage automatique de `DistanceCuller`).
+3. **Pipeline KTX2 / Meshopt / `compileAsync()` (`AssetLoader`) :** transcodeur Basis Universal auto-hébergé dans `public/basis/`, décodage `KHR_texture_basisu` + `EXT_meshopt_compression` en lazy-loading, normalisation des matériaux bakés Three.js r152+ (`uv1`, `SRGBColorSpace`), précompilation shaders `renderer.compileAsync()` et helpers `PMREMGenerator` suivis par `MemoryManager`.
+4. **Protection Jetsam (surfaces canvas 2D) :** `MemoryManager` remet explicitement à zéro (`width = 0; height = 0`) les `<canvas>` 2D hors écran et appelle `.close()` sur les `ImageBitmap` avant `.dispose()` de chaque texture.
+5. **Déterminisme 60 Hz / 120 Hz ProMotion :** `EngineLoop` découple `onFixedUpdate(fixedDt)` de `onUpdate(dt, alpha, ctx)` avec clamp anti-spiral of death.
+6. **Pointer Lock défensif :** `InputManager` tente `requestPointerLock({ unadjustedMovement: true })` avec repli automatique sans option puis fallback drag-to-look souris/tactile.
 
 ---
 
@@ -119,11 +124,11 @@ npm run build:core
 
 ## Feuille de route
 
-- **v0.1 — Noyau strict & extraction (Actuel)** :
+- **v0.1 — Noyau strict & extraction (Terminé)** :
   - `StageEngine`, `EngineLoop`, `RendererManager`, `InputManager`, `AssetLoader`, `MemoryManager`, `EventBus`, `DebugOverlay` (`F3`), `BasicCameraRig` + `BasicCharacterController` planaire X/Z, Sandbox procédural, tests Vitest, audit `rollup-plugin-visualizer`.
-- **v0.2 — Optimisation Monde & adaptation** :
-  - Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`), BFS Portal Culling CPU, `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`), `DistanceCuller`, pipeline baké `uv1` + `PMREMGenerator` + `compileAsync()`, sonde DPR & paliers matériels sans resize canvas iOS.
-- **v0.3 — Modules optionnels & physique hybride** :
+- **v0.2 — Optimisation Monde & adaptation (Terminé)** :
+  - CI GitHub Actions (#1), Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`) + BFS Portal Culling CPU (#2), `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`) + `DistanceCuller` (#3), `KTX2` (`/basis/`) + `Meshopt` + `compileAsync()` + `uv1` + `PMREMGenerator` + `HardwareProbe` iOS-safe (#4).
+- **v0.3 — Modules optionnels & physique hybride (Prochain jalon)** :
   - `CharacterController` sur `three-mesh-bvh`, `CameraRig` anti-clipping BVH, `RapierVehicleModule` (`@dimforge/rapier3d-compat`), `SpatialAudio` (reprise état `"interrupted"` Safari iOS), pont UI/Dialogues.
 
 ---
