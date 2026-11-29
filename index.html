@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>StageCore v0.1 — Sandbox</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0d1117;
+        font-family:
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace;
+        color: #e6edf3;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #stagecore-canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+      }
+      #stagecore-touch-zone {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        width: 45vw;
+        height: 45vh;
+        z-index: 10;
+        touch-action: none;
+        pointer-events: auto;
+      }
+      #sandbox-hud {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        z-index: 20;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background: rgba(13, 17, 23, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 12px;
+        line-height: 1.5;
+        pointer-events: none;
+      }
+      #sandbox-hud kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.14);
+        color: #7ee787;
+        font-weight: 600;
+      }
+      #sandbox-status {
+        margin-top: 6px;
+        color: #79c0ff;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stagecore-canvas"></canvas>
+    <div id="stagecore-touch-zone" aria-hidden="true"></div>
+    <div id="sandbox-hud">
+      <div><strong>StageCore v0.1</strong> — Sandbox Procédural</div>
+      <div>
+        <kbd>ZQSD/WASD</kbd> Déplacer · <kbd>Clic/Glisser</kbd> Regarder ·
+        <kbd>Espace</kbd> Sauter · <kbd>V</kbd> FPS/TPS · <kbd>L</kbd> Stress VRAM ·
+        <kbd>F3</kbd> Debug &amp; Noclip
+      </div>
+      <div id="sandbox-status">Prêt</div>
+    </div>
+    <script type="module" src="/src/sandbox/main.ts"></script>
+  </body>
+</html>

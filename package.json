@@ -1,0 +1,39 @@
+{
+  "name": "@stagecore/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StageCore — Micro-moteur 3D modulaire en TypeScript pur (Vite + Three.js, WebGL2 & optimisation Safari iOS)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./core": {
+      "types": "./src/core/index.ts",
+      "import": "./src/core/index.ts"
+    },
+    "./modules": {
+      "types": "./src/modules/index.ts",
+      "import": "./src/modules/index.ts"
+    }
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "build:core": "vite build --mode core",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "lil-gui": "^0.21.0",
+    "nipplejs": "^1.0.1",
+    "three": "^0.183.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.183.1",
+    "rollup-plugin-visualizer": "^6.0.5",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
+  }
+}

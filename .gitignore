@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build & analysis outputs
+dist/
+dist-core/
+stats.html
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor & OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test coverage
+coverage/
+
+# Environment
+.env
+.env.local
+.env.*.local
