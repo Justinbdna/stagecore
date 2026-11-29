@@ -36,7 +36,10 @@ stagecore/
 │   │   ├── BasicCharacterController.ts # Contrôleur planaire léger X/Z (sans BVH)
 │   │   ├── BVHColliderRegistry.ts # Collisions statiques three-mesh-bvh (COL_, capsule & raycast)
 │   │   ├── CharacterController.ts # Contrôleur capsule BVH (gravité, saut, pentes/marches, 60/120 Hz)
-│   │   └── CameraRig.ts           # Rig multi-modes (fps, tps, chase, free) + anti-clipping mural BVH
+│   │   ├── CameraRig.ts           # Rig multi-modes (fps, tps, chase, free) + anti-clipping mural BVH
+│   │   └── rapier/                # Sous-chemin isolé (@stagecore/engine/modules/rapier, 0 Ko si non importé)
+│   │       ├── RapierVehicleModule.ts # Véhicule raycast Rapier3D WASM, déterminisme 60/120 Hz, world.free()
+│   │       └── index.ts           # Point d'entrée dédié Rapier (jamais ré-exporté dans core)
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
 │   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
 │   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
@@ -51,7 +54,8 @@ stagecore/
     ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
     ├── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
     ├── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
-    └── bvh-character-camera.test.ts # Tests collisions BVH, déterminisme 60/120 Hz & anti-clipping caméra
+    ├── bvh-character-camera.test.ts # Tests collisions BVH, déterminisme 60/120 Hz & anti-clipping caméra
+    └── rapier-vehicle.test.ts     # Tests RapierVehicleModule WASM, freinage, déterminisme 60/120 Hz & world.free()
 ```
 
 ---
@@ -109,6 +113,9 @@ npm run build
 
 # Build noyau pur pour vérifier le tree-shaking (dist-core/stats.html)
 npm run build:core
+
+# Build noyau + BVH uniquement pour prouver 0 octet de Rapier WASM (dist-bvh/stats.html)
+npm run build:bvh-only
 ```
 
 ### Raccourcis dans le Sandbox
@@ -120,6 +127,7 @@ npm run build:core
 | `Espace` / `A` | Saut vertical |
 | `Shift` | Sprint |
 | `V` | Basculer les modes caméra (`FPS` → `TPS` → `CHASE` → `FREE`) |
+| `F` | Monter / descendre du véhicule Rapier3D (bascule automatique `CharacterController` ↔ `RapierVehicleModule` & caméra `CHASE`) |
 | `E` | Ouvrir / fermer la porte du portail `PRT_Couloir__SalleSecrete` (occlusion dynamique) |
 | `L` | Charger / décharger le groupe scopé (`sandbox:stress`) |
 | `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
@@ -134,7 +142,8 @@ npm run build:core
   - CI GitHub Actions (#1), Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`) + BFS Portal Culling CPU (#2), `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`) + `DistanceCuller` (#3), `KTX2` (`/basis/`) + `Meshopt` + `compileAsync()` + `uv1` + `PMREMGenerator` + `HardwareProbe` iOS-safe (#4).
 - **v0.3 — Modules optionnels & physique hybride (En cours)** :
   - `BVHColliderRegistry` (`three-mesh-bvh`), `CharacterController` (gravité, saut, pentes/marches, déterminisme 60/120 Hz) & `CameraRig` multi-modes (`fps`, `tps`, `chase`, `free`) avec anti-clipping mural (#9 — **Livré**).
-  - `RapierVehicleModule` (`@dimforge/rapier3d-compat`, #10), `SpatialAudio` (reprise état `"interrupted"` Safari iOS) & pont UI/Dialogues (#11).
+  - `RapierVehicleModule` (`@stagecore/engine/modules/rapier`, `@dimforge/rapier3d-compat`, audit tree-shaking 0 Ko `build:bvh-only` & `build:core` — #10 — **Livré**).
+  - `SpatialAudio` (reprise état `"interrupted"` Safari iOS) & pont UI/Dialogues (#11).
 
 ---
 
