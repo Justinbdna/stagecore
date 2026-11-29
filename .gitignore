@@ -4,6 +4,7 @@ node_modules/
 # Build & analysis outputs
 dist/
 dist-core/
+dist-bvh/
 stats.html
 
 # Logs

@@ -14,6 +14,10 @@
       "types": "./src/modules/index.ts",
       "import": "./src/modules/index.ts"
     },
+    "./modules/rapier": {
+      "types": "./src/modules/rapier/index.ts",
+      "import": "./src/modules/rapier/index.ts"
+    },
     "./world": {
       "types": "./src/world/index.ts",
       "import": "./src/world/index.ts"
@@ -24,11 +28,13 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "build:core": "vite build --mode core",
+    "build:bvh-only": "vite build --mode bvh-only",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "lil-gui": "^0.21.0",
     "nipplejs": "^1.0.1",
     "three": "^0.183.1",

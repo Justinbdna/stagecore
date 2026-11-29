@@ -3,6 +3,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 
 export default defineConfig(({ mode }) => {
   const isCoreTarget = mode === 'core';
+  const isBvhOnlyTarget = mode === 'bvh-only';
 
   if (isCoreTarget) {
     return {
@@ -27,6 +28,38 @@ export default defineConfig(({ mode }) => {
       plugins: [
         visualizer({
           filename: 'dist-core/stats.html',
+          gzipSize: true,
+          brotliSize: true,
+          open: false,
+          template: 'treemap',
+        }),
+      ],
+    };
+  }
+
+  if (isBvhOnlyTarget) {
+    return {
+      publicDir: false,
+      build: {
+        outDir: 'dist-bvh',
+        target: 'esnext',
+        sourcemap: true,
+        lib: {
+          entry: 'src/modules/bvh-entry.ts',
+          formats: ['es'],
+          fileName: () => 'stagecore-bvh.js',
+        },
+        rollupOptions: {
+          external: ['three', /^three\/.*/, 'nipplejs', 'lil-gui'],
+          treeshake: {
+            moduleSideEffects: false,
+            propertyReadSideEffects: false,
+          },
+        },
+      },
+      plugins: [
+        visualizer({
+          filename: 'dist-bvh/stats.html',
           gzipSize: true,
           brotliSize: true,
           open: false,
