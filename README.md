@@ -1,4 +1,4 @@
-# StageCore (v0.2)
+# StageCore (v0.3)
 
 **StageCore** est un micro-moteur 3D modulaire en **TypeScript strict pur** (sans React, sans éditeur visuel propriétaire), bâti sur **Vite** et **Three.js (WebGL2)** avec une discipline stricte d'optimisation **Safari iOS / mobile**.
 
@@ -8,7 +8,7 @@ Issu d'une extraction chirurgicale des briques techniques éprouvées de *Popcor
 
 ---
 
-## Architecture v0.2
+## Architecture v0.3
 
 StageCore repose sur une architecture **`IStageModule` orientée services** avec `"sideEffects": false` pour un tree-shaking à **0 Ko** des modules non importés.
 
@@ -37,9 +37,15 @@ stagecore/
 │   │   ├── BVHColliderRegistry.ts # Collisions statiques three-mesh-bvh (COL_, capsule & raycast)
 │   │   ├── CharacterController.ts # Contrôleur capsule BVH (gravité, saut, pentes/marches, 60/120 Hz)
 │   │   ├── CameraRig.ts           # Rig multi-modes (fps, tps, chase, free) + anti-clipping mural BVH
-│   │   └── rapier/                # Sous-chemin isolé (@stagecore/engine/modules/rapier, 0 Ko si non importé)
-│   │       ├── RapierVehicleModule.ts # Véhicule raycast Rapier3D WASM, déterminisme 60/120 Hz, world.free()
-│   │       └── index.ts           # Point d'entrée dédié Rapier (jamais ré-exporté dans core)
+│   │   ├── rapier/                # Sous-chemin isolé (@stagecore/engine/modules/rapier, 0 Ko si non importé)
+│   │   │   ├── RapierVehicleModule.ts # Véhicule raycast Rapier3D WASM, déterminisme 60/120 Hz, world.free()
+│   │   │   └── index.ts           # Point d'entrée dédié Rapier (jamais ré-exporté dans core)
+│   │   ├── audio/                 # Sous-chemin isolé (@stagecore/engine/modules/audio, 0 Ko si non importé)
+│   │   │   ├── SpatialAudio.ts    # Audio spatial Web Audio API, reprise Safari iOS "interrupted", modulation secteur
+│   │   │   └── index.ts
+│   │   └── ui/                    # Sous-chemin isolé (@stagecore/engine/modules/ui, 0 Ko si non importé)
+│   │       ├── DialogueBridge.ts  # Pont headless interactifs & dialogues via EventBus (0 framework UI)
+│   │       └── index.ts
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
 │   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
 │   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
@@ -55,7 +61,8 @@ stagecore/
     ├── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
     ├── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
     ├── bvh-character-camera.test.ts # Tests collisions BVH, déterminisme 60/120 Hz & anti-clipping caméra
-    └── rapier-vehicle.test.ts     # Tests RapierVehicleModule WASM, freinage, déterminisme 60/120 Hz & world.free()
+    ├── rapier-vehicle.test.ts     # Tests RapierVehicleModule WASM, freinage, déterminisme 60/120 Hz & world.free()
+    └── spatial-audio-ui.test.ts   # Tests reprise AudioContext iOS "interrupted", gain secteur & DialogueBridge
 ```
 
 ---
@@ -128,6 +135,7 @@ npm run build:bvh-only
 | `Shift` | Sprint |
 | `V` | Basculer les modes caméra (`FPS` → `TPS` → `CHASE` → `FREE`) |
 | `F` | Monter / descendre du véhicule Rapier3D (bascule automatique `CharacterController` ↔ `RapierVehicleModule` & caméra `CHASE`) |
+| `G` | Interagir avec la borne StageCore / faire avancer le dialogue (`DialogueBridge`) |
 | `E` | Ouvrir / fermer la porte du portail `PRT_Couloir__SalleSecrete` (occlusion dynamique) |
 | `L` | Charger / décharger le groupe scopé (`sandbox:stress`) |
 | `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
@@ -140,10 +148,10 @@ npm run build:bvh-only
   - `StageEngine`, `EngineLoop`, `RendererManager`, `InputManager`, `AssetLoader`, `MemoryManager`, `EventBus`, `DebugOverlay` (`F3`), `BasicCameraRig` + `BasicCharacterController` planaire X/Z, Sandbox procédural, tests Vitest, audit `rollup-plugin-visualizer`.
 - **v0.2 — Optimisation Monde & adaptation (Terminé)** :
   - CI GitHub Actions (#1), Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`) + BFS Portal Culling CPU (#2), `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`) + `DistanceCuller` (#3), `KTX2` (`/basis/`) + `Meshopt` + `compileAsync()` + `uv1` + `PMREMGenerator` + `HardwareProbe` iOS-safe (#4).
-- **v0.3 — Modules optionnels & physique hybride (En cours)** :
+- **v0.3 — Modules optionnels & physique hybride (Terminé)** :
   - `BVHColliderRegistry` (`three-mesh-bvh`), `CharacterController` (gravité, saut, pentes/marches, déterminisme 60/120 Hz) & `CameraRig` multi-modes (`fps`, `tps`, `chase`, `free`) avec anti-clipping mural (#9 — **Livré**).
   - `RapierVehicleModule` (`@stagecore/engine/modules/rapier`, `@dimforge/rapier3d-compat`, audit tree-shaking 0 Ko `build:bvh-only` & `build:core` — #10 — **Livré**).
-  - `SpatialAudio` (reprise état `"interrupted"` Safari iOS) & pont UI/Dialogues (#11).
+  - `SpatialAudio` (`@stagecore/engine/modules/audio`, reprise état `"interrupted"` Safari iOS #231105, modulation secteur) & `DialogueBridge` (`@stagecore/engine/modules/ui`, pont headless EventBus — #11 — **Livré**).
 
 ---
 
