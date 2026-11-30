@@ -630,7 +630,7 @@ async function bootstrap(): Promise<void> {
     target: avatar,
     colliderRegistry: bvhRegistry,
     eyeHeight: 1.65,
-    thirdPersonDistance: 5.0,
+    thirdPersonDistance: 3.6,
   });
 
   // Véhicule procédural Rapier3D garé dans SEC_Hall (touche F pour monter/descendre)
@@ -798,7 +798,7 @@ async function bootstrap(): Promise<void> {
     altToggleKeyCodes: ['KeyP'],
     onNoclipChange: (enabled) => {
       cameraRig.setEnabled(!enabled);
-      character.setEnabled(!enabled);
+      character.setEnabled(!enabled && !vehicle.isOccupied);
       setStatus(enabled ? 'Mode Noclip (Free-Cam) actif' : 'Mode Contrôleur actif');
     },
   });
