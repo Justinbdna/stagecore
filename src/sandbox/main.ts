@@ -609,7 +609,7 @@ async function bootstrap(): Promise<void> {
 
   engine.events.on('sector:changed', ({ previous, current }) => {
     setStatus(
-      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · F3 : Debug`,
+      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · F3 / P : Debug`,
     );
   });
 
@@ -795,6 +795,7 @@ async function bootstrap(): Promise<void> {
 
   const debugOverlay = new DebugOverlay({
     toggleKeyCode: 'F3',
+    altToggleKeyCodes: ['KeyP'],
     onNoclipChange: (enabled) => {
       cameraRig.setEnabled(!enabled);
       character.setEnabled(!enabled);
@@ -852,6 +853,7 @@ async function bootstrap(): Promise<void> {
     .addMetric('Camera & Physics', 'BVH Colliders', () => bvhRegistry.colliderCount)
     .addAction('Camera & Physics', 'Cycle Camera Mode (V)', () => {
       const nextMode = cameraRig.cycleMode();
+      character.setEnabled(nextMode !== 'free');
       setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
     })
     .addMetric('Vehicle (Rapier3D)', 'Status', () =>
@@ -908,7 +910,7 @@ async function bootstrap(): Promise<void> {
 
   await engine.start();
   setStatus(
-    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · F3 : Debug`,
+    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · F3 / P : Debug`,
   );
 
   window.addEventListener('beforeunload', () => {
