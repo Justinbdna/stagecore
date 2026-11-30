@@ -9,6 +9,8 @@ import {
 export interface DebugOverlayOptions {
   /** Touche de bascule (défaut : 'F3'). */
   readonly toggleKeyCode?: string;
+  /** Touches alternatives (ex. ['KeyP'] : sur Mac, F3 = Mission Control sans fn). */
+  readonly altToggleKeyCodes?: readonly string[];
   /** Vitesse de vol en mode noclip (unités / seconde). */
   readonly noclipSpeed?: number;
   /** Callback invoqué lors de l'activation/désactivation du mode noclip. */
@@ -76,6 +78,7 @@ export class DebugOverlay implements IStageModule {
   public readonly priority = 100;
 
   private readonly toggleKeyCode: string;
+  private readonly altToggleKeyCodes: readonly string[];
   private readonly onNoclipChange?: (enabled: boolean) => void;
   private readonly customActions: DebugCustomAction[] = [];
   private readonly customToggles: DebugCustomToggle[] = [];
@@ -110,6 +113,7 @@ export class DebugOverlay implements IStageModule {
 
   public constructor(options: DebugOverlayOptions = {}) {
     this.toggleKeyCode = options.toggleKeyCode ?? 'F3';
+    this.altToggleKeyCodes = options.altToggleKeyCodes ?? [];
     this.noclipState.speed = options.noclipSpeed ?? 12;
     this.onNoclipChange = options.onNoclipChange;
   }
@@ -234,7 +238,7 @@ export class DebugOverlay implements IStageModule {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.code !== this.toggleKeyCode) return;
+    if (event.code !== this.toggleKeyCode && !this.altToggleKeyCodes.includes(event.code)) return;
     event.preventDefault();
     void this.toggle();
   };
