@@ -7,7 +7,7 @@ import {
 } from './types';
 
 export interface DebugOverlayOptions {
-  /** Touche de bascule (défaut : 'F3'). */
+  /** Touche de bascule (défaut : 'Backquote', touche ² / `). */
   readonly toggleKeyCode?: string;
   /** Touches alternatives (ex. ['KeyP'] : sur Mac, F3 = Mission Control sans fn). */
   readonly altToggleKeyCodes?: readonly string[];
@@ -112,8 +112,8 @@ export class DebugOverlay implements IStageModule {
   private readonly noclipMove = new THREE.Vector3();
 
   public constructor(options: DebugOverlayOptions = {}) {
-    this.toggleKeyCode = options.toggleKeyCode ?? 'F3';
-    this.altToggleKeyCodes = options.altToggleKeyCodes ?? [];
+    this.toggleKeyCode = options.toggleKeyCode ?? 'Backquote';
+    this.altToggleKeyCodes = options.altToggleKeyCodes ?? ['KeyP'];
     this.noclipState.speed = options.noclipSpeed ?? 12;
     this.onNoclipChange = options.onNoclipChange;
   }
@@ -183,6 +183,9 @@ export class DebugOverlay implements IStageModule {
 
   public async toggle(): Promise<void> {
     this.visible = !this.visible;
+    if (this.visible && typeof document !== 'undefined' && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
     if (this.visible && !this.initializedUI) {
       await this.initUI();
     }
@@ -238,6 +241,7 @@ export class DebugOverlay implements IStageModule {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code !== this.toggleKeyCode && !this.altToggleKeyCodes.includes(event.code)) return;
     event.preventDefault();
     void this.toggle();
@@ -262,7 +266,7 @@ export class DebugOverlay implements IStageModule {
       document.body.appendChild(stats.dom);
       this.stats = stats;
 
-      const gui = new GUI({ title: 'StageCore Debug (F3)' }) as unknown as LilGuiLike;
+      const gui = new GUI({ title: 'StageCore Debug (² / P)' }) as unknown as LilGuiLike;
       gui.domElement.style.zIndex = '10000';
       this.gui = gui;
 

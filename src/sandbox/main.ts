@@ -609,7 +609,7 @@ async function bootstrap(): Promise<void> {
 
   engine.events.on('sector:changed', ({ previous, current }) => {
     setStatus(
-      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · F3 / P : Debug`,
+      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · ² / P : Debug`,
     );
   });
 
@@ -695,7 +695,7 @@ async function bootstrap(): Promise<void> {
       },
       {
         speaker: 'Borne StageCore',
-        text: 'Active la balise sonore dans F3, teste la porte portail [E] ou conduis le buggy Rapier3D [F].',
+        text: 'Active la balise sonore dans le panneau Debug, teste la porte portail [E] ou conduis le buggy Rapier3D [F].',
       },
     ],
   });
@@ -794,13 +794,17 @@ async function bootstrap(): Promise<void> {
   });
 
   const debugOverlay = new DebugOverlay({
-    toggleKeyCode: 'F3',
+    toggleKeyCode: 'Backquote',
     altToggleKeyCodes: ['KeyP'],
     onNoclipChange: (enabled) => {
       cameraRig.setEnabled(!enabled);
       character.setEnabled(!enabled);
       setStatus(enabled ? 'Mode Noclip (Free-Cam) actif' : 'Mode Contrôleur actif');
     },
+  });
+
+  document.querySelector('#sandbox-debug-btn')?.addEventListener('click', () => {
+    void debugOverlay.toggle();
   });
 
   debugOverlay
@@ -872,7 +876,7 @@ async function bootstrap(): Promise<void> {
         dialogueBridge.openDialogue('intro-hall', [
           {
             speaker: 'Borne StageCore',
-            text: 'Dialogue déclenché depuis le panneau F3 (0 framework UI).',
+            text: 'Dialogue déclenché depuis le panneau Debug (0 framework UI).',
           },
         ]);
       }
@@ -910,7 +914,7 @@ async function bootstrap(): Promise<void> {
 
   await engine.start();
   setStatus(
-    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · F3 / P : Debug`,
+    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · ² / P : Debug`,
   );
 
   window.addEventListener('beforeunload', () => {
