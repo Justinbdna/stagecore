@@ -187,9 +187,11 @@ export class CameraRig implements IStageModule {
     }
 
     if (ctx.input.isActionJustPressed('toggleCamera')) {
-      // V = bascule FPS <-> TPS uniquement. 'chase' (véhicule) et 'free' (noclip F3)
+      // V = bascule FPS <-> TPS uniquement. 'chase' (véhicule) et 'free' (noclip)
       // s'activent explicitement via setMode() pour ne pas piéger le joueur.
-      this.setMode(this.mode === 'fps' ? 'tps' : 'fps');
+      if (this.mode === 'fps' || this.mode === 'tps') {
+        this.setMode(this.mode === 'fps' ? 'tps' : 'fps');
+      }
     }
 
     if (ctx.input.lookX !== 0 || ctx.input.lookY !== 0) {

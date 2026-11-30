@@ -298,7 +298,9 @@ export class CharacterController implements IStageModule {
       this.grounded = true;
     }
 
-    this.root.rotation.y = yaw;
+    if (lengthSq > 1e-6) {
+      this.root.rotation.y = Math.atan2(-dirX, -dirZ);
+    }
   }
 
   public onUpdate(_dt: number, alpha: number, _ctx: StageEngineContext): void {
