@@ -799,7 +799,7 @@ async function bootstrap(): Promise<void> {
 
   const debugOverlay = new DebugOverlay({
     toggleKeyCode: 'Backquote',
-    altToggleKeyCodes: ['KeyP'],
+    altToggleKeyCodes: ['IntlBackslash', 'KeyP'],
     onNoclipChange: (enabled) => {
       cameraRig.setEnabled(!enabled);
       character.setEnabled(!enabled && !vehicle.isOccupied);
@@ -859,10 +859,10 @@ async function bootstrap(): Promise<void> {
       cameraRig.isAntiClippingActive() ? 'ACTIVE' : 'OFF',
     )
     .addMetric('Camera & Physics', 'BVH Colliders', () => bvhRegistry.colliderCount)
-    .addAction('Camera & Physics', 'Cycle Camera Mode (V)', () => {
-      const nextMode = cameraRig.cycleMode();
-      character.setEnabled(nextMode !== 'free');
-      setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
+    .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
+    if (vehicle.isOccupied || debugOverlay.isNoclipEnabled) return;
+    const nextMode = cameraRig.toggleFpsTps();
+    setStatus(`Caméra basculée en mode ${nextMode.toUpperCase()}`);
     })
     .addMetric('Vehicle (Rapier3D)', 'Status', () =>
       vehicle.isOccupied ? 'DRIVING' : 'PARKED',
