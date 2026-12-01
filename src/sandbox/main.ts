@@ -312,7 +312,7 @@ function buildProceduralWorld(): ProceduralWorldResult {
     new THREE.MeshStandardMaterial({
       color: 0x58a6ff,
       emissive: 0x1f6feb,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.95,
       roughness: 0.3,
     }),
   );
@@ -707,9 +707,9 @@ async function bootstrap(): Promise<void> {
   const dialogueBox = document.createElement('div');
   dialogueBox.id = 'stagecore-dialogue-hud';
   dialogueBox.style.cssText =
-    'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:540px;' +
-    'padding:12px 16px;border-radius:8px;background:rgba(13,17,23,0.92);color:#e6edf3;' +
-    'border:1px solid #30363d;font:14px/1.45 system-ui,sans-serif;z-index:9000;display:none;';
+    'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);max-width:560px;' +
+    'padding:14px 18px;border-radius:10px;background:rgba(13,17,23,0.96);color:#f0f6fc;' +
+    'border:2px solid #58a6ff;box-shadow:0 8px 24px rgba(0,0,0,0.6);font:500 14px/1.45 system-ui,sans-serif;z-index:9000;display:none;';
   document.body.appendChild(dialogueBox);
 
   engine.events.on('interact:focus', ({ label }) => {
@@ -853,12 +853,12 @@ async function bootstrap(): Promise<void> {
     .addAction('Hardware Probe', 'Simulate Tier Change', () => {
       hardwareProbe.cycleTierForDebug('gpu-vertex');
     })
-    .addMetric('Camera & Physics', 'Camera Mode', () => cameraRig.getMode().toUpperCase())
-    .addMetric('Camera & Physics', 'Grounded', () => (character.isGrounded ? 'YES' : 'NO'))
-    .addMetric('Camera & Physics', 'Camera Anti-Clip', () =>
+    .addMetric('Camera & Noclip', 'Camera Mode', () => cameraRig.getMode().toUpperCase())
+    .addMetric('Camera & Noclip', 'Grounded', () => (character.isGrounded ? 'YES' : 'NO'))
+    .addMetric('Camera & Noclip', 'Camera Anti-Clip', () =>
       cameraRig.isAntiClippingActive() ? 'ACTIVE' : 'OFF',
     )
-    .addMetric('Camera & Physics', 'BVH Colliders', () => bvhRegistry.colliderCount)
+    .addMetric('Camera & Noclip', 'BVH Colliders', () => bvhRegistry.colliderCount)
     .addAction('Camera & Noclip', 'Toggle FPS / TPS (V)', () => {
     if (vehicle.isOccupied || debugOverlay.isNoclipEnabled) return;
     const nextMode = cameraRig.toggleFpsTps();
@@ -912,6 +912,9 @@ async function bootstrap(): Promise<void> {
         }
         if (ctx.input.isActionJustPressed('toggleVehicle')) {
           vehicle.toggleOccupancy();
+        }
+        if (ctx.input.isActionJustPressed('dialogueAction') && !dialogueBridge.isDialogueOpen && !dialogueBridge.focusedInteractableId) {
+          setStatus('Approchez-vous de la borne bleue (à droite du spawn) puis appuyez sur [G]');
         }
         if (character.isEnabled() && character.root.position.y < -10) {
         character.teleport(0, 0.2, 5); setStatus('Respawn joueur (sécurité anti-chute)');
