@@ -177,6 +177,7 @@ interface ProceduralWorldResult {
  * - `SEC_Hall` : z in [-6, +12]
  * - `SEC_Couloir` : z in [-18, -6]
  * - `SEC_SalleSecrete` : z in [-30, -18]
+ * - `SEC_Piste` : z in [+12, +92] (cour extérieure véhicule 80 x 80 m)
  */
 function buildProceduralWorld(): ProceduralWorldResult {
   const world = new THREE.Group();
@@ -209,7 +210,10 @@ function buildProceduralWorld(): ProceduralWorldResult {
   // Murs latéraux et mur sud du Hall
   secHall.add(createWall(0.5, wallHeight, 18, -12, wallY, 3, hallWallMat));
   secHall.add(createWall(0.5, wallHeight, 18, 12, wallY, 3, hallWallMat));
-  secHall.add(createWall(24, wallHeight, 0.5, 0, wallY, 12, hallWallMat));
+  // Mur sud du Hall avec ouverture centrale (largeur 8 m) vers SEC_Piste
+  secHall.add(createWall(8, wallHeight, 0.5, -8, wallY, 12, hallWallMat));
+  secHall.add(createWall(8, wallHeight, 0.5, 8, wallY, 12, hallWallMat));
+  secHall.add(createWall(8, 1.0, 0.5, 0, 3.7, 12, hallWallMat));
   // Mur nord du Hall avec ouverture centrale (largeur 4 m) vers SEC_Couloir
   secHall.add(createWall(10, wallHeight, 0.5, -7, wallY, -6, hallWallMat));
   secHall.add(createWall(10, wallHeight, 0.5, 7, wallY, -6, hallWallMat));
@@ -438,14 +442,73 @@ function buildProceduralWorld(): ProceduralWorldResult {
   secSecret.add(artifact);
   world.add(secSecret);
 
+  // --- Secteur 4 : SEC_Piste (cour extérieure véhicule 80 x 80 m) ---
+  const secPiste = new THREE.Group();
+  secPiste.name = 'SEC_Piste';
+  secPiste.userData = { ambientGain: 1.0 };
+
+  const pisteFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.92 }),
+  );
+  pisteFloor.rotation.x = -Math.PI / 2;
+  pisteFloor.position.set(0, 0, 52);
+  secPiste.add(pisteFloor);
+
+  const pisteGrid = new THREE.GridHelper(80, 40, 0x2ea043, 0x21262d);
+  pisteGrid.position.set(0, 0.01, 52);
+  secPiste.add(pisteGrid);
+
+  const pisteWallMat = new THREE.MeshStandardMaterial({
+    color: 0x21262d,
+    roughness: 0.85,
+  });
+  secPiste.add(createWall(0.5, wallHeight, 80, -40, wallY, 52, pisteWallMat));
+  secPiste.add(createWall(0.5, wallHeight, 80, 40, wallY, 52, pisteWallMat));
+  secPiste.add(createWall(80, wallHeight, 0.5, 0, wallY, 92, pisteWallMat));
+  secPiste.add(createWall(28, wallHeight, 0.5, -26, wallY, 12, pisteWallMat));
+  secPiste.add(createWall(28, wallHeight, 0.5, 26, wallY, 12, pisteWallMat));
+
+  const pisteRamp = new THREE.Mesh(
+    new THREE.BoxGeometry(8, 0.3, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf0883e, roughness: 0.5 }),
+  );
+  pisteRamp.position.set(0, 0.85, 42);
+  pisteRamp.rotation.x = THREE.MathUtils.degToRad(-12);
+  secPiste.add(pisteRamp);
+
+  const coneGeom = new THREE.CylinderGeometry(0.15, 0.32, 0.9, 10);
+  const coneMat = new THREE.MeshStandardMaterial({
+    color: 0xf0883e,
+    roughness: 0.45,
+  });
+  const slalomCoords: ReadonlyArray<readonly [number, number]> = [
+    [-12, 26],
+    [12, 26],
+    [-16, 56],
+    [16, 56],
+    [-12, 74],
+    [12, 74],
+  ];
+  for (let i = 0; i < slalomCoords.length; i++) {
+    const coord = slalomCoords[i];
+    if (!coord) continue;
+    const cone = new THREE.Mesh(coneGeom, coneMat);
+    cone.position.set(coord[0], 0.45, coord[1]);
+    secPiste.add(cone);
+  }
+  world.add(secPiste);
+
   // --- Portails `PRT_` ---
   world.add(createPortalQuad('PRT_Hall__Couloir', 4.0, 3.2, 0, 1.6, -6, true));
   world.add(createPortalQuad(SECRET_DOOR_PORTAL_ID, 3.6, 3.2, 0, 1.6, -18, true));
+  world.add(createPortalQuad('PRT_Hall__Piste', 8.0, 3.2, 0, 1.6, 12, true));
 
   // --- Volumes d'appartenance caméra `VOL_` ---
   world.add(createVolumeBox('VOL_Hall', 24, 6, 18, 0, 3, 3, 1));
   world.add(createVolumeBox('VOL_Couloir', 8, 6, 12, 0, 3, -12, 2));
   world.add(createVolumeBox('VOL_SalleSecrete', 14, 6, 12, 0, 3, -24, 2));
+  world.add(createVolumeBox('VOL_Piste', 80, 12, 80, 0, 6, 52, 1));
 
   // --- Colliders statiques `COL_` (masqués dès le parsing, exploités par BVHColliderRegistry) ---
   const colMat = new THREE.MeshBasicMaterial();
@@ -472,11 +535,13 @@ function buildProceduralWorld(): ProceduralWorldResult {
   addColliderBox('COL_Hall', 24, 0.4, 18, 0, -0.2, 3, 'stone');
   addColliderBox('COL_Couloir', 8, 0.4, 12, 0, -0.2, -12, 'metal');
   addColliderBox('COL_SalleSecrete', 14, 0.4, 12, 0, -0.2, -24, 'obsidian');
+  addColliderBox('COL_Piste', 80, 0.4, 80, 0, -0.2, 52, 'asphalt');
 
-  // Murs principaux du Hall, Couloir et SalleSecrete (collisions & anti-clipping caméra)
+  // Murs principaux du Hall, Couloir, SalleSecrete et Piste (collisions & anti-clipping caméra)
   addColliderBox('COL_Hall__West', 0.5, wallHeight, 18, -12, wallY, 3, 'wall');
   addColliderBox('COL_Hall__East', 0.5, wallHeight, 18, 12, wallY, 3, 'wall');
-  addColliderBox('COL_Hall__South', 24, wallHeight, 0.5, 0, wallY, 12, 'wall');
+  addColliderBox('COL_Hall__SouthL', 8, wallHeight, 0.5, -8, wallY, 12, 'wall');
+  addColliderBox('COL_Hall__SouthR', 8, wallHeight, 0.5, 8, wallY, 12, 'wall');
   addColliderBox('COL_Hall__NorthL', 10, wallHeight, 0.5, -7, wallY, -6, 'wall');
   addColliderBox('COL_Hall__NorthR', 10, wallHeight, 0.5, 7, wallY, -6, 'wall');
   addColliderBox('COL_Couloir__West', 0.5, wallHeight, 12, -4, wallY, -12, 'wall');
@@ -486,6 +551,22 @@ function buildProceduralWorld(): ProceduralWorldResult {
   addColliderBox('COL_SalleSecrete__North', 14, wallHeight, 0.5, 0, wallY, -30, 'wall');
   addColliderBox('COL_SalleSecrete__SouthL', 5.2, wallHeight, 0.5, -4.4, wallY, -18, 'wall');
   addColliderBox('COL_SalleSecrete__SouthR', 5.2, wallHeight, 0.5, 4.4, wallY, -18, 'wall');
+  addColliderBox('COL_Piste__West', 0.5, wallHeight, 80, -40, wallY, 52, 'wall');
+  addColliderBox('COL_Piste__East', 0.5, wallHeight, 80, 40, wallY, 52, 'wall');
+  addColliderBox('COL_Piste__South', 80, wallHeight, 0.5, 0, wallY, 92, 'wall');
+  addColliderBox('COL_Piste__NorthL', 28, wallHeight, 0.5, -26, wallY, 12, 'wall');
+  addColliderBox('COL_Piste__NorthR', 28, wallHeight, 0.5, 26, wallY, 12, 'wall');
+  addColliderBox(
+    'COL_Piste__Ramp',
+    8,
+    0.3,
+    10,
+    0,
+    0.85,
+    42,
+    'ramp',
+    THREE.MathUtils.degToRad(-12),
+  );
 
   // Rampe inclinée & 2 plateformes de saut
   addColliderBox(
@@ -555,7 +636,7 @@ async function bootstrap(): Promise<void> {
   });
 
   engine.scene.background = new THREE.Color(0x0d1117);
-  engine.scene.fog = new THREE.Fog(0x0d1117, 24, 72);
+  engine.scene.fog = new THREE.Fog(0x0d1117, 35, 115);
 
   // Lumières basiques
   const hemiLight = new THREE.HemisphereLight(0xc9d1d9, 0x21262d, 1.4);
