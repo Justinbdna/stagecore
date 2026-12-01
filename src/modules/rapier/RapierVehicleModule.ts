@@ -185,6 +185,13 @@ export class RapierVehicleModule implements IStageModule {
   public getChassisQuaternion(target = new THREE.Quaternion()): THREE.Quaternion {
     return target.copy(this.currentQuat);
   }
+  public resetPosition(pos: THREE.Vector3 = this.initialPosition): void {
+    if (!this.chassisBody) return;
+    this.chassisBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+    this.chassisBody.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    this.chassisBody.setLinvel({ x: 0, y: 0, z: 0 }, true); this.chassisBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.syncStateFromBody(true);
+  }
 
   /**
    * Initialise WASM (`RAPIER.init()`) et crée le monde physique + le véhicule.

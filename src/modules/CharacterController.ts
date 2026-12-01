@@ -292,7 +292,8 @@ export class CharacterController implements IStageModule {
           this.velocityY = 0;
         }
       }
-    } else if (this.currentPosition.y < this.minFallbackY) {
+    }
+    if (this.currentPosition.y < this.minFallbackY) {
       this.currentPosition.y = this.minFallbackY;
       this.velocityY = 0;
       this.grounded = true;
