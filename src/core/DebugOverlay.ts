@@ -54,6 +54,7 @@ interface LilGuiLike {
     max?: number,
     step?: number,
   ): LilGuiControllerLike;
+  close?(): LilGuiLike;
   destroy(): void;
 }
 
@@ -113,7 +114,7 @@ export class DebugOverlay implements IStageModule {
 
   public constructor(options: DebugOverlayOptions = {}) {
     this.toggleKeyCode = options.toggleKeyCode ?? 'Backquote';
-    this.altToggleKeyCodes = options.altToggleKeyCodes ?? ['KeyP'];
+    this.altToggleKeyCodes = options.altToggleKeyCodes ?? ['IntlBackslash', 'KeyP'];
     this.noclipState.speed = options.noclipSpeed ?? 12;
     this.onNoclipChange = options.onNoclipChange;
   }
@@ -292,7 +293,8 @@ export class DebugOverlay implements IStageModule {
       camFolder
         .add(this.noclipState, 'speed', 2, 60, 1)
         .name('Noclip Speed');
-
+      camFolder.close?.();
+        this.customFolders.set('Camera & Noclip', camFolder);
       for (let i = 0; i < this.customToggles.length; i++) {
         const entry = this.customToggles[i];
         if (entry) this.mountCustomToggle(entry);
@@ -320,6 +322,7 @@ export class DebugOverlay implements IStageModule {
     let folder = this.customFolders.get(name);
     if (!folder) {
       folder = this.gui.addFolder(name);
+      folder.close?.();
       this.customFolders.set(name, folder);
     }
     return folder;
