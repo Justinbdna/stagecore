@@ -1,6 +1,6 @@
 {
   "name": "@stagecore/engine",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "StageCore — Micro-moteur 3D modulaire en TypeScript pur (Vite + Three.js, WebGL2 & optimisation Safari iOS)",
   "type": "module",

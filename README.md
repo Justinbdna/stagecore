@@ -2,7 +2,7 @@
 
 **StageCore** est un micro-moteur 3D modulaire en **TypeScript strict pur** (sans React, sans éditeur visuel propriétaire), bâti sur **Vite** et **Three.js (WebGL2)** avec une discipline stricte d'optimisation **Safari iOS / mobile**.
 
-Issu d'une extraction chirurgicale des briques techniques éprouvées de *Popcorn Disney*, StageCore est 100 % générique et exempt de tout asset ou logique métier spécifique.
+Conçu en TypeScript strict dans la continuité et l'inspiration des enseignements techniques de *Popcorn Disney* (optimisation mobile, gestion VRAM, entrées hybrides), StageCore est un socle original 100 % générique, exempt de tout asset ou logique métier spécifique.
 
 > Référence d'architecture complète : [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md)
 
@@ -30,7 +30,7 @@ stagecore/
 │   │   ├── HardwareProbe.ts       # Sonde matérielle adaptative CPU/GPU (0 timer GPU, garde-fou iOS)
 │   │   ├── MemoryManager.ts       # Registre scopé (.dispose() + reset canvas 2D hors écran iOS Jetsam)
 │   │   ├── EventBus.ts            # Bus typé extensible par TypeScript declaration merging
-│   │   └── DebugOverlay.ts        # Panneau F3 lazy-loaded (Stats.js, lil-gui, VRAM, Noclip)
+│   │   └── DebugOverlay.ts        # Panneau ² / @ / P lazy-loaded (Stats.js, lil-gui, VRAM, Noclip)
 │   ├── modules/                   # Modules optionnels découplés (ServiceToken, 0 Ko si non importé)
 │   │   ├── BasicCameraRig.ts      # Caméra légère FPS / TPS (sans BVH)
 │   │   ├── BasicCharacterController.ts # Contrôleur planaire léger X/Z (sans BVH)
@@ -54,7 +54,7 @@ stagecore/
 │   │   ├── DistanceCuller.ts      # Culling par distance des props PROP_ coopérant avec PortalCuller
 │   │   └── index.ts               # Point d'entrée public (@stagecore/engine/world)
 │   └── sandbox/
-│       └── main.ts                # Scène multi-secteurs procédurale + batching + stress-test VRAM (F3 / L / E)
+│       └── main.ts                # Scène multi-secteurs procédurale + piste véhicule + stress-test VRAM (² / @ / P / L / E)
 └── tests/
     ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
     ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
@@ -133,25 +133,30 @@ npm run build:bvh-only
 | Clic + souris / Glisser / Stick droit | Regard caméra (`yaw` / `pitch`) |
 | `Espace` / `A` | Saut vertical |
 | `Shift` | Sprint |
-| `V` | Basculer les modes caméra (`FPS` → `TPS` → `CHASE` → `FREE`) |
+| `V` | Basculer la vue caméra (`FPS` <-> `TPS` uniquement ; mode `CHASE` automatique en véhicule) |
 | `F` | Monter / descendre du véhicule Rapier3D (bascule automatique `CharacterController` ↔ `RapierVehicleModule` & caméra `CHASE`) |
 | `G` | Interagir avec la borne StageCore / faire avancer le dialogue (`DialogueBridge`) |
 | `E` | Ouvrir / fermer la porte du portail `PRT_Couloir__SalleSecrete` (occlusion dynamique) |
 | `L` | Charger / décharger le groupe scopé (`sandbox:stress`) |
-| `F3` | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
+| `²` / `@` / `P` (ou bouton HUD) | Ouvrir/fermer `DebugOverlay` (`Stats.js`, `lil-gui`, VRAM, `Noclip`, wireframes portails & temps BFS) |
 
 ---
 
 ## Feuille de route
 
 - **v0.1 — Noyau strict & extraction (Terminé)** :
-  - `StageEngine`, `EngineLoop`, `RendererManager`, `InputManager`, `AssetLoader`, `MemoryManager`, `EventBus`, `DebugOverlay` (`F3`), `BasicCameraRig` + `BasicCharacterController` planaire X/Z, Sandbox procédural, tests Vitest, audit `rollup-plugin-visualizer`.
+  - `StageEngine`, `EngineLoop`, `RendererManager`, `InputManager`, `AssetLoader`, `MemoryManager`, `EventBus`, `DebugOverlay` (`²` / `@` / `P`), `BasicCameraRig` + `BasicCharacterController` planaire X/Z, Sandbox procédural, tests Vitest, audit `rollup-plugin-visualizer`.
 - **v0.2 — Optimisation Monde & adaptation (Terminé)** :
   - CI GitHub Actions (#1), Parser Blender (`SEC_`, `PRT_`, `COL_`, `VOL_`) + BFS Portal Culling CPU (#2), `InstancedBatcher` local par secteur (`EXT_mesh_gpu_instancing`) + `DistanceCuller` (#3), `KTX2` (`/basis/`) + `Meshopt` + `compileAsync()` + `uv1` + `PMREMGenerator` + `HardwareProbe` iOS-safe (#4).
 - **v0.3 — Modules optionnels & physique hybride (Terminé)** :
   - `BVHColliderRegistry` (`three-mesh-bvh`), `CharacterController` (gravité, saut, pentes/marches, déterminisme 60/120 Hz) & `CameraRig` multi-modes (`fps`, `tps`, `chase`, `free`) avec anti-clipping mural (#9 — **Livré**).
   - `RapierVehicleModule` (`@stagecore/engine/modules/rapier`, `@dimforge/rapier3d-compat`, audit tree-shaking 0 Ko `build:bvh-only` & `build:core` — #10 — **Livré**).
   - `SpatialAudio` (`@stagecore/engine/modules/audio`, reprise état `"interrupted"` Safari iOS #231105, modulation secteur) & `DialogueBridge` (`@stagecore/engine/modules/ui`, pont headless EventBus — #11 — **Livré**).
+
+### Statut de validation
+
+- **Validé en CI & desktop macOS :** `tsc --noEmit`, 35/35 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandbox interactif sur macOS (Chrome / Safari desktop).
+- **Reste à valider sur matériel réel (Issue #27) :** endurance Safari iOS sur iPhone réel (WebKit #219780, Jetsam, reprise `AudioContext` `"interrupted"` après verrouillage écran) et tests manette physique (`Gamepad API`).
 
 ---
 
