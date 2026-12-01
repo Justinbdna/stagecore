@@ -422,6 +422,8 @@ function buildProceduralWorld(): ProceduralWorldResult {
   secSecret.add(createWall(0.5, wallHeight, 12, -7, wallY, -24, secretWallMat));
   secSecret.add(createWall(0.5, wallHeight, 12, 7, wallY, -24, secretWallMat));
   secSecret.add(createWall(14, wallHeight, 0.5, 0, wallY, -30, secretWallMat));
+  secSecret.add(createWall(3.0, wallHeight, 0.5, -5.5, wallY, -18, secretWallMat));
+  secSecret.add(createWall(3.0, wallHeight, 0.5, 5.5, wallY, -18, secretWallMat));
 
   const artifact = new THREE.Mesh(
     new THREE.OctahedronGeometry(1.3, 0),
@@ -482,6 +484,8 @@ function buildProceduralWorld(): ProceduralWorldResult {
   addColliderBox('COL_SalleSecrete__West', 0.5, wallHeight, 12, -7, wallY, -24, 'wall');
   addColliderBox('COL_SalleSecrete__East', 0.5, wallHeight, 12, 7, wallY, -24, 'wall');
   addColliderBox('COL_SalleSecrete__North', 14, wallHeight, 0.5, 0, wallY, -30, 'wall');
+  addColliderBox('COL_SalleSecrete__SouthL', 5.2, wallHeight, 0.5, -4.4, wallY, -18, 'wall');
+  addColliderBox('COL_SalleSecrete__SouthR', 5.2, wallHeight, 0.5, 4.4, wallY, -18, 'wall');
 
   // Rampe inclinée & 2 plateformes de saut
   addColliderBox(
@@ -909,6 +913,12 @@ async function bootstrap(): Promise<void> {
         if (ctx.input.isActionJustPressed('toggleVehicle')) {
           vehicle.toggleOccupancy();
         }
+        if (character.isEnabled() && character.root.position.y < -10) {
+        character.teleport(0, 0.2, 5); setStatus('Respawn joueur (sécurité anti-chute)');
+      }
+      if (vehicle.chassisRoot.position.y < -10) {
+        vehicle.resetPosition(); setStatus('Respawn véhicule (sécurité anti-chute)');
+      }
       },
     });
 
