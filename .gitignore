@@ -24,3 +24,7 @@ coverage/
 .env
 .env.local
 .env.*.local
+
+# Clés Google Cloud / Compte de service (sécurité)
+stagecore-sync-516402-fe2275720a8c.json
+*stagecore-sync*.json
