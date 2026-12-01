@@ -1,0 +1,81 @@
+name: Sync Snapshot to Google Drive
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build numbered snapshot & upload to Drive
+        env:
+          GDRIVE_SA_KEY: ${{ secrets.GDRIVE_SA_KEY }}
+          GDRIVE_FILE_ID: ${{ secrets.GDRIVE_FILE_ID }}
+        run: |
+          node - << 'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const crypto = require('node:crypto');
+
+          const roots = ['index.html', 'package.json', 'tsconfig.json', 'vite.config.ts', 'README.md', 'src', 'tests', 'docs'];
+          const files = [];
+
+          function walk(target) {
+            if (!fs.existsSync(target)) return;
+            const stat = fs.statSync(target);
+            if (stat.isFile()) files.push(target);
+            else if (stat.isDirectory()) {
+              for (const entry of fs.readdirSync(target).sort()) walk(path.join(target, entry));
+            }
+          }
+          roots.forEach(walk);
+
+          const header = [
+            '# StageCore Snapshot',
+            `Branch: ${process.env.GITHUB_REF_NAME || 'unknown'}`,
+            `Commit: ${(process.env.GITHUB_SHA || '').slice(0, 7)}`,
+            `Updated: ${new Date().toISOString()}`,
+            `Files: ${files.length}`,
+            '',
+          ].join('\n');
+
+          const body = files.map((file) => {
+            const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+            const numbered = lines.map((l, i) => `${String(i + 1).padStart(4, ' ')} | ${l}`).join('\n');
+            return `===== FILE: ${file} (${lines.length} lines) =====\n${numbered}\n`;
+          }).join('\n');
+
+          async function upload() {
+            const sa = JSON.parse(process.env.GDRIVE_SA_KEY);
+            const fileId = process.env.GDRIVE_FILE_ID.trim();
+            const now = Math.floor(Date.now() / 1000);
+            const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+            const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+              iss: sa.client_email,
+              scope: 'https://www.googleapis.com/auth/drive',
+              aud: 'https://oauth2.googleapis.com/token',
+              iat: now,
+              exp: now + 3600,
+            })}`;
+            const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key, 'base64url');
+
+            const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                grant_type: 'urn:ietf:params:grant-type:jwt-bearer',
+                assertion: `${unsigned}.${sig}`,
+              }),
+            });
+            if (!tokenRes.ok) throw new Error(`Auth failed: ${await tokenRes.text()}`);
+            const { access_token } = await tokenRes.json();
+
+            const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+              method: '
