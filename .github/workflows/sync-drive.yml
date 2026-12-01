@@ -78,4 +78,16 @@ jobs:
             const { access_token } = await tokenRes.json();
 
             const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
-              method: '
+              method: 'PATCH',
+              headers: {
+                Authorization: `Bearer ${access_token}`,
+                'Content-Type': 'text/plain; charset=utf-8',
+              },
+              body: header + body,
+            });
+            if (!res.ok) throw new Error(`Upload failed: ${await res.text()}`);
+            console.log(`Synced ${files.length} files to Google Drive.`);
+          }
+
+          upload().catch((err) => { console.error(err); process.exit(1); });
+          EOF
