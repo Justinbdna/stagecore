@@ -1,6 +1,6 @@
 {
   "name": "@stagecore/engine",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "StageCore — Micro-moteur 3D modulaire en TypeScript pur (Vite + Three.js, WebGL2 & optimisation Safari iOS)",
   "type": "module",
@@ -29,6 +29,10 @@
     "./modules/map": {
       "types": "./src/modules/map/index.ts",
       "import": "./src/modules/map/index.ts"
+    },
+    "./modules/storage": {
+      "types": "./src/modules/storage/index.ts",
+      "import": "./src/modules/storage/index.ts"
     },
     "./world": {
       "types": "./src/world/index.ts",

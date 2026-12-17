@@ -1,4 +1,4 @@
-# StageCore (v0.3)
+# StageCore (v0.4)
 
 **StageCore** est un micro-moteur 3D modulaire en **TypeScript strict pur** (sans React, sans éditeur visuel propriétaire), bâti sur **Vite** et **Three.js (WebGL2)** avec une discipline stricte d'optimisation **Safari iOS / mobile**.
 
@@ -8,7 +8,7 @@ Conçu en TypeScript strict dans la continuité et l'inspiration des enseignemen
 
 ---
 
-## Architecture v0.3
+## Architecture v0.4
 
 StageCore repose sur une architecture **`IStageModule` orientée services** avec `"sideEffects": false` pour un tree-shaking à **0 Ko** des modules non importés.
 
@@ -43,8 +43,19 @@ stagecore/
 │   │   ├── audio/                 # Sous-chemin isolé (@stagecore/engine/modules/audio, 0 Ko si non importé)
 │   │   │   ├── SpatialAudio.ts    # Audio spatial Web Audio API, reprise Safari iOS "interrupted", modulation secteur
 │   │   │   └── index.ts
-│   │   └── ui/                    # Sous-chemin isolé (@stagecore/engine/modules/ui, 0 Ko si non importé)
-│   │       ├── DialogueBridge.ts  # Pont headless interactifs & dialogues via EventBus (0 framework UI)
+│   │   ├── ui/                    # Sous-chemin isolé (@stagecore/engine/modules/ui, 0 Ko si non importé)
+│   │   │   ├── DialogueBridge.ts  # Pont headless interactifs & dialogues via EventBus (0 framework UI)
+│   │   │   └── index.ts
+│   │   ├── map/                   # Sous-chemin isolé (@stagecore/engine/modules/map, 0 Ko si non importé)
+│   │   │   ├── OrbitalCameraRig.ts         # Caméra orbitale vue carte / diorama (damping 60/120 Hz, bounds)
+│   │   │   ├── PointerGestureController.ts # Arbitrage Pointer Events multi-touch / souris / manette & raycast 0 alloc
+│   │   │   ├── DynamicInstancePool.ts      # Pool GPU dynamique sur THREE.InstancedMesh (free-list O(1), commit sale)
+│   │   │   └── index.ts
+│   │   └── storage/               # Sous-chemin isolé (@stagecore/engine/modules/storage, 0 Ko si non importé)
+│   │       ├── types.ts           # Contrat agnostique IStorageDriver, SaveEnvelope, SnapshotMeta, migrations
+│   │       ├── MemoryStorageDriver.ts # Driver mémoire pour Vitest et fallback hors navigateur
+│   │       ├── IndexedDBDriver.ts # Driver IndexedDB natif 0 dépendance (ouverture paresseuse)
+│   │       ├── SaveManager.ts     # Sauvegarde atomique, checksum FNV-1a, rotation snapshots & rollback anti-corruption
 │   │       └── index.ts
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
 │   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
@@ -62,7 +73,9 @@ stagecore/
     ├── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
     ├── bvh-character-camera.test.ts # Tests collisions BVH, déterminisme 60/120 Hz & anti-clipping caméra
     ├── rapier-vehicle.test.ts     # Tests RapierVehicleModule WASM, freinage, déterminisme 60/120 Hz & world.free()
-    └── spatial-audio-ui.test.ts   # Tests reprise AudioContext iOS "interrupted", gain secteur & DialogueBridge
+    ├── spatial-audio-ui.test.ts   # Tests reprise AudioContext iOS "interrupted", gain secteur & DialogueBridge
+    ├── map-camera-gestures.test.ts # Tests OrbitalCameraRig (60/120 Hz), PointerGestureController & DynamicInstancePool
+    └── storage-snapshots.test.ts  # Tests SaveManager atomique, corruption/rollback, rotation & migrations v1->v3
 ```
 
 ---
@@ -152,10 +165,13 @@ npm run build:bvh-only
   - `BVHColliderRegistry` (`three-mesh-bvh`), `CharacterController` (gravité, saut, pentes/marches, déterminisme 60/120 Hz) & `CameraRig` multi-modes (`fps`, `tps`, `chase`, `free`) avec anti-clipping mural (#9 — **Livré**).
   - `RapierVehicleModule` (`@stagecore/engine/modules/rapier`, `@dimforge/rapier3d-compat`, audit tree-shaking 0 Ko `build:bvh-only` & `build:core` — #10 — **Livré**).
   - `SpatialAudio` (`@stagecore/engine/modules/audio`, reprise état `"interrupted"` Safari iOS #231105, modulation secteur) & `DialogueBridge` (`@stagecore/engine/modules/ui`, pont headless EventBus — #11 — **Livré**).
+- **v0.4 — Vue carte, multi-touch & persistance locale (Terminé)** :
+  - `@stagecore/engine/modules/map` (`OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool` — #35 — **Livré**).
+  - `@stagecore/engine/modules/storage` (`IStorageDriver`, `SaveManager` atomique avec snapshots/rollback anti-corruption & migrations, `IndexedDBDriver`, `MemoryStorageDriver`, audit tree-shaking CI 0 Ko — #37 — **Livré**).
 
 ### Statut de validation
 
-- **Validé en CI & desktop macOS :** `tsc --noEmit`, 35/35 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandbox interactif sur macOS (Chrome / Safari desktop).
+- **Validé en CI & desktop macOS :** `tsc --noEmit`, 55/55 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`, `OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool`, `SaveManager`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandbox interactif sur macOS (Chrome / Safari desktop).
 - **Reste à valider sur matériel réel (Issue #27) :** endurance Safari iOS sur iPhone réel (WebKit #219780, Jetsam, reprise `AudioContext` `"interrupted"` après verrouillage écran) et tests manette physique (`Gamepad API`).
 
 ---
