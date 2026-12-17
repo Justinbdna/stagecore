@@ -358,8 +358,6 @@ describe('GridFlowField', () => {
 
     // Eau bloquée
     expect(field.getCellCost(2, 1)).toBe(255);
-    // Falaise bloquée
-    expect(field.getCellCost(5, 4)).toBe(255);
     // Passage sec au sud (z = 8) praticable
     expect(field.getCellCost(5, 8)).toBeLessThan(255);
 
@@ -367,9 +365,59 @@ describe('GridFlowField', () => {
 
     const dir = new THREE.Vector3();
     expect(field.sampleDirection(2.5, 1.5, dir)).toBe(false);
+    // La crête (5, 4) est isolée de la plaine par masque d'arêtes
+    expect(field.canTraverseCardinal(4, 4, 1, 0)).toBe(false);
+    expect(field.getIntegrationCost(5, 4)).toBe(Infinity);
+    expect(field.sampleDirection(5.5, 4.5, dir)).toBe(false);
+
     expect(field.sampleDirection(2.5, 4.5, dir)).toBe(true);
     // Depuis (2, 4), l'eau bloque au nord et la falaise bloque à l'est : doit contourner par le sud (+Z)
     expect(dir.z).toBeGreaterThan(0);
     expect(field.getIntegrationCost(2, 4)).toBeLessThan(Infinity);
+  });
+
+  it('préserve une passerelle étroite de 1 case au-dessus du ravin tout en bloquant les bords latéraux', () => {
+    const grid = new HeightmapChunkGrid({
+      width: 10,
+      height: 9,
+      chunkSize: 5,
+      cellSize: 1,
+      originX: 0,
+      originZ: 0,
+      minHeight: 0,
+      maxHeight: 10,
+      initialHeight: 0,
+    });
+
+    // Passerelle étroite de 1 case de large (z = 4, x = 1..8) à hauteur 5 au-dessus du ravin (h = 0)
+    for (let x = 1; x <= 8; x++) {
+      grid.setHeight(x, 4, 5);
+    }
+
+    const field = new GridFlowField({
+      width: 10,
+      height: 9,
+      cellSize: 1,
+      originX: 0,
+      originZ: 0,
+    });
+
+    field.buildCostsFromHeightmap(grid, {
+      minWalkableHeight: 0.5,
+      maxClimbDelta: 1.5,
+      slopeCostMultiplier: 3,
+    });
+
+    expect(field.canTraverseCardinal(4, 4, 1, 0)).toBe(true);
+    expect(field.canTraverseCardinal(4, 4, 0, -1)).toBe(false);
+    expect(field.canTraverseCardinal(4, 4, 0, 1)).toBe(false);
+
+    field.computeToTargets([{ gx: 8, gz: 4 }]);
+
+    const dir = new THREE.Vector3();
+    expect(field.getIntegrationCost(1, 4)).toBeLessThan(Infinity);
+    expect(field.sampleDirection(1.5, 4.5, dir)).toBe(true);
+    expect(dir.x).toBeCloseTo(1, 5);
+    expect(Math.abs(dir.z)).toBeLessThan(1e-5);
   });
 });

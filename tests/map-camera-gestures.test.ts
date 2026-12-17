@@ -522,6 +522,72 @@ describe('PointerGestureController', () => {
     expect(hitPoint.z).toBeCloseTo(-3, 4);
   });
 
+  it('setEnabled(false) ignore pointerdown/wheel et clôture proprement un ToolAction en cours', () => {
+    const dom = createMockElement(800, 600);
+    const { ctx, events } = createMockStageContext(
+      dom as unknown as HTMLElement,
+    );
+
+    const controller = new PointerGestureController({
+      multiTouchGraceMs: 0,
+      dragThresholdPx: 5,
+    });
+    controller.onInit(ctx);
+
+    const log: string[] = [];
+    events.on('gesture:toolStart', () => log.push('toolStart'));
+    events.on('gesture:toolMove', () => log.push('toolMove'));
+    events.on('gesture:toolEnd', () => log.push('toolEnd'));
+    events.on('gesture:zoom', () => log.push('zoom'));
+
+    expect(controller.isEnabled()).toBe(true);
+
+    // Démarre un ToolAction
+    dom.dispatch('pointerdown', {
+      pointerId: 1,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: 200,
+      clientY: 200,
+      timeStamp: 100,
+    });
+    dom.dispatch('pointermove', {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 220,
+      clientY: 200,
+      timeStamp: 120,
+    });
+    expect(controller.getState()).toBe('ToolAction');
+    expect(log).toEqual(['toolStart', 'toolMove']);
+
+    // Désactivation -> clôture avec toolEnd et retour en Idle
+    controller.setEnabled(false);
+    expect(controller.isEnabled()).toBe(false);
+    expect(controller.getState()).toBe('Idle');
+    expect(controller.getActivePointerCount()).toBe(0);
+    expect(log).toEqual(['toolStart', 'toolMove', 'toolEnd']);
+
+    // Nouveaux événements ignorés tant que désactivé
+    dom.dispatch('pointerdown', {
+      pointerId: 2,
+      pointerType: 'mouse',
+      button: 0,
+      clientX: 300,
+      clientY: 300,
+      timeStamp: 200,
+    });
+    const wheelEvt = dom.dispatch('wheel', { deltaY: -120 });
+    expect(controller.getState()).toBe('Idle');
+    expect(wheelEvt.preventDefault).not.toHaveBeenCalled();
+    expect(log).toEqual(['toolStart', 'toolMove', 'toolEnd']);
+
+    // Réactivation
+    controller.setEnabled(true);
+    expect(controller.isEnabled()).toBe(true);
+    controller.onDispose();
+  });
+
   it('onDispose() retire tous les écouteurs DOM attachés', () => {
     const dom = createMockElement(800, 600);
     const { ctx } = createMockStageContext(dom as unknown as HTMLElement);
