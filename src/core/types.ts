@@ -15,6 +15,8 @@ import type * as THREE from 'three';
 export interface StageEventMap {
   'engine:ready': void;
   'engine:resize': { width: number; height: number; dpr: number };
+  'engine:contextLost': void;
+  'engine:contextRestored': void;
   'sector:changed': { previous: string | null; current: string };
   'hardware:tierChanged': { reason: 'cpu' | 'gpu-fill' | 'gpu-vertex'; level: number };
   'memory:purged': { geometries: number; textures: number; scope: string };

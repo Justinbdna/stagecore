@@ -9,7 +9,7 @@ import {
 export interface DebugOverlayOptions {
   /** Touche de bascule (défaut : 'Backquote', touche ² / `). */
   readonly toggleKeyCode?: string;
-  /** Touches alternatives (ex. ['KeyP'] : sur Mac, F3 = Mission Control sans fn). */
+  /** Touches alternatives (défaut : ['IntlBackslash', 'KeyP'] — touche @ sous Échap sur Mac AZERTY + P). */
   readonly altToggleKeyCodes?: readonly string[];
   /** Vitesse de vol en mode noclip (unités / seconde). */
   readonly noclipSpeed?: number;
@@ -70,7 +70,7 @@ export const DEBUG_OVERLAY_TOKEN = createServiceToken<DebugOverlay>(
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
 
 /**
- * Panneau de diagnostic activable via `F3` (masqué par défaut).
+ * Panneau de diagnostic activable via `²` / `@` / `P` (masqué par défaut).
  * Charge dynamiquement `Stats.js` et `lil-gui` uniquement à la première ouverture
  * afin de préserver un surcoût de 0 Ko au boot lorsque fermé ou non importé.
  */
@@ -267,7 +267,7 @@ export class DebugOverlay implements IStageModule {
       document.body.appendChild(stats.dom);
       this.stats = stats;
 
-      const gui = new GUI({ title: 'StageCore Debug (² / P)' }) as unknown as LilGuiLike;
+      const gui = new GUI({ title: 'StageCore Debug (² / @ / P)' }) as unknown as LilGuiLike;
       gui.domElement.style.zIndex = '10000';
       this.gui = gui;
 

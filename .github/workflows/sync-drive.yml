@@ -2,7 +2,14 @@ name: Sync Snapshot to Google Drive
 
 on:
   push:
+    branches: [main]
+  issues:
+    types: [opened, edited, closed, reopened]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
 
 jobs:
   sync:
@@ -12,19 +19,21 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Build numbered snapshot & upload to Drive
         env:
           GDRIVE_SA_KEY: ${{ secrets.GDRIVE_SA_KEY }}
           GDRIVE_FILE_ID: ${{ secrets.GDRIVE_FILE_ID }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           node - << 'EOF'
           const fs = require('node:fs');
           const path = require('node:path');
           const crypto = require('node:crypto');
 
-          const roots = ['index.html', 'package.json', 'tsconfig.json', 'vite.config.ts', 'README.md', 'src', 'tests', 'docs'];
+          const roots = ['index.html', 'package.json', 'tsconfig.json', 'vite.config.ts', 'README.md', 'CREDITS.md', 'src', 'tests', 'docs'];
           const files = [];
 
           function walk(target) {
@@ -37,22 +46,58 @@ jobs:
           }
           roots.forEach(walk);
 
-          const header = [
-            '# StageCore Snapshot',
-            `Branch: ${process.env.GITHUB_REF_NAME || 'unknown'}`,
-            `Commit: ${(process.env.GITHUB_SHA || '').slice(0, 7)}`,
-            `Updated: ${new Date().toISOString()}`,
-            `Files: ${files.length}`,
-            '',
-          ].join('\n');
-
           const body = files.map((file) => {
             const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
             const numbered = lines.map((l, i) => `${String(i + 1).padStart(4, ' ')} | ${l}`).join('\n');
             return `===== FILE: ${file} (${lines.length} lines) =====\n${numbered}\n`;
           }).join('\n');
 
+          async function getOpenIssuesLines() {
+            try {
+              const repo = process.env.GITHUB_REPOSITORY;
+              const token = process.env.GITHUB_TOKEN;
+              if (!repo || !token) {
+                throw new Error('Missing GitHub repository or token');
+              }
+              const res = await fetch(
+                'https://api.github.com/repos/' + repo + '/issues?state=open&per_page=50',
+                {
+                  headers: {
+                    Authorization: 'Bearer ' + token,
+                    Accept: 'application/vnd.github+json',
+                    'User-Agent': 'stagecore-sync',
+                  },
+                },
+              );
+              if (!res.ok) {
+                throw new Error(`GitHub API ${res.status}: ${await res.text()}`);
+              }
+              const items = await res.json();
+              const openIssues = Array.isArray(items)
+                ? items.filter((item) => !item.pull_request)
+                : [];
+              return [
+                `Open Issues: ${openIssues.length}`,
+                ...openIssues.map((item) => `- #${item.number}: ${item.title}`),
+              ];
+            } catch (e) {
+              console.warn('Unable to fetch open issues:', e && e.message ? e.message : e);
+              return ['Open Issues: unavailable'];
+            }
+          }
+
           async function upload() {
+            const openIssuesLines = await getOpenIssuesLines();
+            const header = [
+              '# StageCore Snapshot',
+              `Branch: ${process.env.GITHUB_REF_NAME || 'unknown'}`,
+              `Commit: ${(process.env.GITHUB_SHA || '').slice(0, 7)}`,
+              `Updated: ${new Date().toISOString()}`,
+              `Files: ${files.length}`,
+              ...openIssuesLines,
+              '',
+            ].join('\n');
+
             const sa = JSON.parse(process.env.GDRIVE_SA_KEY);
             const fileId = process.env.GDRIVE_FILE_ID.trim();
             const now = Math.floor(Date.now() / 1000);

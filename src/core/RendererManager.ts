@@ -10,6 +10,8 @@ export interface RendererManagerOptions {
   readonly antialias?: boolean;
   readonly shadows?: boolean;
   readonly onResize?: (width: number, height: number) => void;
+  /** Fabrique optionnelle de renderer pour les tests headless (défaut : THREE.WebGLRenderer). */
+  readonly rendererFactory?: (canvas: HTMLCanvasElement) => THREE.WebGLRenderer;
 }
 
 /**
@@ -26,15 +28,18 @@ export class RendererManager {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly lockedPixelRatio: number;
 
+  private readonly canvas: HTMLCanvasElement;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly events?: ITypedEventBus;
   private readonly onResizeCallback?: (width: number, height: number) => void;
   private width: number;
   private height: number;
   private resizeRafId: number | null = null;
+  private contextLost = false;
   private disposed = false;
 
   public constructor(options: RendererManagerOptions) {
+    this.canvas = options.canvas;
     this.camera = options.camera;
     this.events = options.events;
     this.onResizeCallback = options.onResize;
@@ -46,11 +51,13 @@ export class RendererManager {
         : 1;
     this.lockedPixelRatio = Math.min(Math.max(rawDpr, 1), maxPixelRatio);
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: options.canvas,
-      antialias: options.antialias ?? true,
-      powerPreference: 'high-performance',
-    });
+    this.renderer = options.rendererFactory
+      ? options.rendererFactory(options.canvas)
+      : new THREE.WebGLRenderer({
+          canvas: options.canvas,
+          antialias: options.antialias ?? true,
+          powerPreference: 'high-performance',
+        });
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = options.shadows ?? false;
@@ -67,6 +74,16 @@ export class RendererManager {
         passive: true,
       });
     }
+
+    this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.addEventListener(
+      'webglcontextrestored',
+      this.handleContextRestored,
+    );
+  }
+
+  public get isContextLost(): boolean {
+    return this.contextLost;
   }
 
   public getViewportSize(): { width: number; height: number } {
@@ -74,7 +91,7 @@ export class RendererManager {
   }
 
   public render(scene: THREE.Scene): void {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     this.renderer.render(scene, this.camera);
   }
 
@@ -103,6 +120,12 @@ export class RendererManager {
     if (this.disposed) return;
     this.disposed = true;
 
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.removeEventListener(
+      'webglcontextrestored',
+      this.handleContextRestored,
+    );
+
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', this.handleWindowResize);
     }
@@ -113,6 +136,19 @@ export class RendererManager {
 
     this.renderer.dispose();
   }
+
+  private readonly handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    if (this.disposed) return;
+    this.contextLost = true;
+    this.events?.emit('engine:contextLost');
+  };
+
+  private readonly handleContextRestored = (): void => {
+    if (this.disposed) return;
+    this.contextLost = false;
+    this.events?.emit('engine:contextRestored');
+  };
 
   private readonly handleWindowResize = (): void => {
     if (this.disposed || this.resizeRafId !== null) return;
