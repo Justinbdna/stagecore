@@ -21,12 +21,33 @@ export interface GridCellCoord {
   readonly gz: number;
 }
 
+const EDGE_POS_X = 1; // +1,  0
+const EDGE_NEG_X = 2; // -1,  0
+const EDGE_POS_Z = 4; //  0, +1
+const EDGE_NEG_Z = 8; //  0, -1
+const EDGE_ALL = 15;
+
 const CARDINAL_OFFSETS: readonly [number, number][] = [
   [1, 0],
   [-1, 0],
   [0, 1],
   [0, -1],
 ];
+
+const CARDINAL_BITS: readonly number[] = [
+  EDGE_POS_X,
+  EDGE_NEG_X,
+  EDGE_POS_Z,
+  EDGE_NEG_Z,
+];
+
+function cardinalBit(dx: number, dz: number): number {
+  if (dx === 1 && dz === 0) return EDGE_POS_X;
+  if (dx === -1 && dz === 0) return EDGE_NEG_X;
+  if (dx === 0 && dz === 1) return EDGE_POS_Z;
+  if (dx === 0 && dz === -1) return EDGE_NEG_Z;
+  return 0;
+}
 
 const ALL_OFFSETS: readonly [number, number][] = [
   [1, 0],
@@ -58,6 +79,7 @@ export class GridFlowField {
   public readonly allowDiagonals: boolean;
 
   private readonly costs: Uint8Array;
+  private readonly edgeMask: Uint8Array;
   private readonly integration: Float32Array;
   private readonly dirX: Float32Array;
   private readonly dirZ: Float32Array;
@@ -78,6 +100,8 @@ export class GridFlowField {
     const cellCount = this.width * this.height;
     this.costs = new Uint8Array(cellCount);
     this.costs.fill(1);
+    this.edgeMask = new Uint8Array(cellCount);
+    this.edgeMask.fill(EDGE_ALL);
     this.integration = new Float32Array(cellCount);
     this.integration.fill(Infinity);
     this.dirX = new Float32Array(cellCount);
@@ -101,12 +125,39 @@ export class GridFlowField {
   public resetCosts(defaultCost = 1): void {
     const clamped = clamp(Math.round(defaultCost), 1, 255);
     this.costs.fill(clamped);
+    this.edgeMask.fill(EDGE_ALL);
+  }
+
+  public canTraverseCardinal(
+    gx: number,
+    gz: number,
+    dx: number,
+    dz: number,
+  ): boolean {
+    const fwdBit = cardinalBit(dx, dz);
+    if (fwdBit === 0) return false;
+
+    const nx = gx + dx;
+    const nz = gz + dz;
+    if (!this.inBounds(gx, gz) || !this.inBounds(nx, nz)) return false;
+
+    const fromIdx = gz * this.width + gx;
+    const toIdx = nz * this.width + nx;
+    if (this.costs[fromIdx] === 255 || this.costs[toIdx] === 255) {
+      return false;
+    }
+
+    const revBit = cardinalBit(-dx, -dz);
+    return (
+      (this.edgeMask[fromIdx]! & fwdBit) !== 0 &&
+      (this.edgeMask[toIdx]! & revBit) !== 0
+    );
   }
 
   /**
-   * Construit les coûts de traversée depuis un `HeightmapChunkGrid` en bloquant
-   * (`255`) l'eau sous `minWalkableHeight` ainsi que les cellules isolées et
-   * crêtes de falaises dépassant `maxClimbDelta`.
+   * Construit les coûts de traversée et le masque d'arêtes directionnelles depuis
+   * un `HeightmapChunkGrid` en bloquant (`255`) l'eau sous `minWalkableHeight` et
+   * les cellules isolées, tout en préservant les bords de plateaux et passerelles.
    */
   public buildCostsFromHeightmap(
     grid: HeightmapChunkGrid,
@@ -116,24 +167,27 @@ export class GridFlowField {
     const minWalkableHeight = options.minWalkableHeight ?? -Infinity;
     const slopeCostMultiplier = Math.max(0, options.slopeCostMultiplier ?? 4);
 
+    this.edgeMask.fill(EDGE_ALL);
+
     for (let gz = 0; gz < this.height; gz++) {
       const rowOffset = gz * this.width;
       for (let gx = 0; gx < this.width; gx++) {
         const idx = rowOffset + gx;
         if (!grid.inBounds(gx, gz)) {
           this.costs[idx] = 255;
+          this.edgeMask[idx] = 0;
           continue;
         }
 
         const h = grid.getHeight(gx, gz);
         if (h < minWalkableHeight) {
           this.costs[idx] = 255;
+          this.edgeMask[idx] = 0;
           continue;
         }
 
         let neighborCount = 0;
-        let reachableNeighbors = 0;
-        let maxDrop = 0;
+        let mask = 0;
         let maxWalkableSlope = 0;
 
         for (let d = 0; d < CARDINAL_OFFSETS.length; d++) {
@@ -144,23 +198,19 @@ export class GridFlowField {
 
           neighborCount++;
           const nh = grid.getHeight(nx, nz);
+          if (nh < minWalkableHeight) continue;
+
           const absDelta = Math.abs(h - nh);
-          const drop = h - nh;
-          if (drop > maxDrop) {
-            maxDrop = drop;
-          }
           if (absDelta <= maxClimbDelta) {
-            reachableNeighbors++;
+            mask |= CARDINAL_BITS[d]!;
             if (absDelta > maxWalkableSlope) {
               maxWalkableSlope = absDelta;
             }
           }
         }
 
-        if (
-          (neighborCount > 0 && reachableNeighbors === 0) ||
-          maxDrop > maxClimbDelta
-        ) {
+        this.edgeMask[idx] = mask;
+        if (neighborCount > 0 && mask === 0) {
           this.costs[idx] = 255;
         } else {
           const weighted = Math.round(1 + maxWalkableSlope * slopeCostMultiplier);
@@ -204,21 +254,13 @@ export class GridFlowField {
         const offset = offsets[d]!;
         const dx = offset[0];
         const dz = offset[1];
+        if (!this.canMove(currentIdx, gx, gz, dx, dz)) continue;
+
         const nx = gx + dx;
         const nz = gz + dz;
-
-        if (!this.inBounds(nx, nz)) continue;
-
         const neighborIdx = nz * this.width + nx;
         const neighborCost = this.costs[neighborIdx]!;
-        if (neighborCost === 255) continue;
-
         const isDiag = dx !== 0 && dz !== 0;
-        if (isDiag) {
-          const sideA = this.costs[gz * this.width + nx]!;
-          const sideB = this.costs[nz * this.width + gx]!;
-          if (sideA === 255 || sideB === 255) continue;
-        }
 
         const stepCost = neighborCost * (isDiag ? Math.SQRT2 : 1);
         const nextDist = currentDist + stepCost;
@@ -246,19 +288,9 @@ export class GridFlowField {
           const offset = offsets[d]!;
           const dx = offset[0];
           const dz = offset[1];
-          const nx = gx + dx;
-          const nz = gz + dz;
-          if (!this.inBounds(nx, nz)) continue;
+          if (!this.canMove(idx, gx, gz, dx, dz)) continue;
 
-          const neighborIdx = nz * this.width + nx;
-          if (this.costs[neighborIdx] === 255) continue;
-
-          if (dx !== 0 && dz !== 0) {
-            const sideA = this.costs[gz * this.width + nx]!;
-            const sideB = this.costs[nz * this.width + gx]!;
-            if (sideA === 255 || sideB === 255) continue;
-          }
-
+          const neighborIdx = (gz + dz) * this.width + (gx + dx);
           const neighborDist = this.integration[neighborIdx]!;
           if (neighborDist < bestDist) {
             bestDist = neighborDist;
@@ -315,6 +347,57 @@ export class GridFlowField {
       gx < this.width &&
       gz >= 0 &&
       gz < this.height
+    );
+  }
+
+  private canMove(
+    fromIdx: number,
+    gx: number,
+    gz: number,
+    dx: number,
+    dz: number,
+  ): boolean {
+    const nx = gx + dx;
+    const nz = gz + dz;
+    if (!this.inBounds(nx, nz)) return false;
+
+    const neighborIdx = nz * this.width + nx;
+    if (this.costs[neighborIdx] === 255) return false;
+
+    if (dx === 0 || dz === 0) {
+      const fwdBit = cardinalBit(dx, dz);
+      const revBit = cardinalBit(-dx, -dz);
+      return (
+        (this.edgeMask[fromIdx]! & fwdBit) !== 0 &&
+        (this.edgeMask[neighborIdx]! & revBit) !== 0
+      );
+    }
+
+    const sideAIdx = gz * this.width + nx;
+    const sideBIdx = nz * this.width + gx;
+    if (this.costs[sideAIdx] === 255 || this.costs[sideBIdx] === 255) {
+      return false;
+    }
+
+    const xFwd = dx > 0 ? EDGE_POS_X : EDGE_NEG_X;
+    const xRev = dx > 0 ? EDGE_NEG_X : EDGE_POS_X;
+    const zFwd = dz > 0 ? EDGE_POS_Z : EDGE_NEG_Z;
+    const zRev = dz > 0 ? EDGE_NEG_Z : EDGE_POS_Z;
+
+    const fromMask = this.edgeMask[fromIdx]!;
+    const neighborMask = this.edgeMask[neighborIdx]!;
+    const sideAMask = this.edgeMask[sideAIdx]!;
+    const sideBMask = this.edgeMask[sideBIdx]!;
+
+    return (
+      (fromMask & xFwd) !== 0 &&
+      (sideAMask & xRev) !== 0 &&
+      (sideAMask & zFwd) !== 0 &&
+      (neighborMask & zRev) !== 0 &&
+      (fromMask & zFwd) !== 0 &&
+      (sideBMask & zRev) !== 0 &&
+      (sideBMask & xFwd) !== 0 &&
+      (neighborMask & xRev) !== 0
     );
   }
 

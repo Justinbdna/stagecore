@@ -102,6 +102,7 @@ export class PointerGestureController implements IStageModule {
   private readonly preventContextMenu: boolean;
 
   private primaryMode: PrimaryPointerMode;
+  private enabled = true;
   private state: GestureState = 'Idle';
   private activePointerCount = 0;
   private primaryPointerId: number | null = null;
@@ -138,6 +139,28 @@ export class PointerGestureController implements IStageModule {
     this.priority = options.priority ?? 15;
   }
 
+  public isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  public setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    if (!enabled) {
+      if (this.state === 'ToolAction') {
+        this.emitTool(
+          'gesture:toolEnd',
+          this.pointerNDC.x,
+          this.pointerNDC.y,
+          this.activeToolPointerType,
+        );
+      }
+      this.resetPointers();
+      this.state = 'Idle';
+      this.primaryPointerId = null;
+    }
+  }
+
   public setPrimaryMode(mode: PrimaryPointerMode): void {
     this.primaryMode = mode;
   }
@@ -162,6 +185,7 @@ export class PointerGestureController implements IStageModule {
    * Déclenche un outil virtuel au centre écran `(0, 0)` pour le pilotage manette/clavier.
    */
   public triggerVirtualToolAtCenter(action: 'start' | 'move' | 'end'): void {
+    if (!this.enabled) return;
     this.pointerNDC.set(0, 0);
     if (action === 'start') {
       this.state = 'ToolAction';
@@ -435,6 +459,7 @@ export class PointerGestureController implements IStageModule {
   };
 
   private readonly handleWheel = (event: WheelEvent): void => {
+    if (!this.enabled) return;
     event.preventDefault();
     const scaleFactor = Math.exp(event.deltaY * this.wheelZoomSensitivity);
     if (Number.isFinite(scaleFactor) && scaleFactor > 0) {
@@ -443,6 +468,7 @@ export class PointerGestureController implements IStageModule {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (!this.enabled) return;
     const pointerType = event.pointerType || 'mouse';
     const button = event.button ?? 0;
 
@@ -503,6 +529,7 @@ export class PointerGestureController implements IStageModule {
   };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (!this.enabled) return;
     const tracked = this.findPointer(event.pointerId);
 
     if (!tracked || this.activePointerCount <= 1) {

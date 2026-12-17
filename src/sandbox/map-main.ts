@@ -294,9 +294,19 @@ async function bootstrap(): Promise<void> {
       slopeCostMultiplier: 3,
     });
     if (flowField.getCellCost(flowTarget.gx, flowTarget.gz) === 255) {
-      const flat = grid.findFlatArea(flowTarget.gx, flowTarget.gz, 1, 16, 10);
-      if (flat && grid.getHeight(flat.gx, flat.gz) >= WATER_LEVEL + 0.05) {
-        flowTarget = { gx: flat.gx, gz: flat.gz };
+      const { gx, gz } = flowTarget;
+      search: for (let r = 1; r <= 24; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const nx = gx + dx;
+            const nz = gz + dz;
+            if (flowField.getCellCost(nx, nz) < 255) {
+              flowTarget = { gx: nx, gz: nz };
+              break search;
+            }
+          }
+        }
       }
     }
     flowField.computeToTargets([flowTarget]);
@@ -557,7 +567,12 @@ async function bootstrap(): Promise<void> {
     altToggleKeyCodes: ['IntlBackslash', 'KeyP'],
     onNoclipChange: (enabled) => {
       orbitalRig.setEnabled(!enabled);
-      setStatus(enabled ? 'Mode Noclip (Free-Cam) actif' : 'Mode Vue Carte actif');
+      gestureController.setEnabled(!enabled);
+      setStatus(
+        enabled
+          ? 'Mode Noclip (Free-Cam ZQSD / Espace / Ctrl) actif'
+          : 'Mode Vue Carte actif',
+      );
     },
   });
 
@@ -648,7 +663,6 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('beforeunload', () => {
     engine.dispose();
-    crowdPool.dispose();
     idbDriver.close();
   });
 }

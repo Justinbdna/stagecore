@@ -182,7 +182,7 @@ npm run build:bvh-only
 
 ### Statut de validation
 
-- **Validé en CI & desktop :** `tsc --noEmit`, 65/65 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `InputManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`, `OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool`, `HeightmapChunkGrid`, `GridFlowField`, `SaveManager`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandboxes interactifs (`/` et `/map-sandbox.html`).
+- **Validé en CI & desktop :** `tsc --noEmit`, 67/67 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `InputManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`, `OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool`, `HeightmapChunkGrid`, `GridFlowField`, `SaveManager`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandboxes interactifs (`/` et `/map-sandbox.html`).
 - **Reste à valider sur matériel réel (Issue #27) :** endurance Safari iOS sur iPhone réel (WebKit #219780, Jetsam, reprise `AudioContext` `"interrupted"` après verrouillage écran) et tests manette physique (`Gamepad API`).
 
 ---
