@@ -359,7 +359,7 @@ function buildProceduralWorld(): ProceduralWorldResult {
   secCouloir.add(createWall(2.2, wallHeight, 0.5, 2.9, wallY, -18, couloirWallMat));
   secCouloir.add(createWall(3.6, 1.0, 0.5, 0, 3.7, -18, couloirWallMat));
 
-  // Porte verrouillable visuelle (touche E ou F3)
+  // Porte verrouillable visuelle (touche E ou panneau Debug)
   const secretDoorMesh = new THREE.Mesh(
     new THREE.BoxGeometry(3.6, 3.2, 0.25),
     new THREE.MeshStandardMaterial({
@@ -694,7 +694,7 @@ async function bootstrap(): Promise<void> {
 
   engine.events.on('sector:changed', ({ previous, current }) => {
     setStatus(
-      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · ² / P : Debug`,
+      `Secteur actif : ${current}${previous ? ` (depuis ${previous})` : ''} — Touche E : porte secrète · ² / @ / P : Debug`,
     );
   });
 
@@ -1008,7 +1008,7 @@ async function bootstrap(): Promise<void> {
 
   await engine.start();
   setStatus(
-    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · ² / P : Debug`,
+    `Prêt (DPR verrouillé à ${engine.rendererManager.lockedPixelRatio}x) — E : porte portail · ² / @ / P : Debug`,
   );
 
   window.addEventListener('beforeunload', () => {

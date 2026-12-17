@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EngineLoop } from '../src/core/EngineLoop';
 import { EventBus } from '../src/core/EventBus';
 import { MemoryManager } from '../src/core/MemoryManager';
+import { RendererManager } from '../src/core/RendererManager';
 import type {
   IInputState,
   ServiceToken,
@@ -255,5 +256,100 @@ describe('BasicCharacterController (planar X/Z projection)', () => {
     expect(pos.y).toBe(0);
     expect(pos.z).toBeCloseTo(-6, 5);
     expect(pos.x).toBeCloseTo(0, 5);
+  });
+});
+
+describe('RendererManager (webglcontextlost / webglcontextrestored)', () => {
+  it('suspends rendering on context lost, restores cleanly without resizing, and detaches listeners on dispose', () => {
+    const listeners = new Map<string, Set<EventListener>>();
+    const addEventListener = vi.fn((type: string, listener: EventListener) => {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set<EventListener>();
+        listeners.set(type, set);
+      }
+      set.add(listener);
+    });
+    const removeEventListener = vi.fn((type: string, listener: EventListener) => {
+      listeners.get(type)?.delete(listener);
+    });
+    const dispatch = (type: string, event: Event) => {
+      for (const listener of listeners.get(type) ?? []) {
+        listener(event);
+      }
+    };
+
+    const canvas = {
+      addEventListener,
+      removeEventListener,
+    } as unknown as HTMLCanvasElement;
+
+    const mockRenderer = {
+      outputColorSpace: '',
+      shadowMap: { enabled: false },
+      setPixelRatio: vi.fn(),
+      setSize: vi.fn(),
+      render: vi.fn(),
+      dispose: vi.fn(),
+    };
+
+    const events = new EventBus();
+    const receivedEvents: string[] = [];
+    events.on('engine:contextLost', () => receivedEvents.push('lost'));
+    events.on('engine:contextRestored', () => receivedEvents.push('restored'));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 100);
+    const manager = new RendererManager({
+      canvas,
+      camera,
+      events,
+      rendererFactory: () => mockRenderer as unknown as THREE.WebGLRenderer,
+    });
+
+    expect(manager.isContextLost).toBe(false);
+    expect(listeners.get('webglcontextlost')?.size).toBe(1);
+    expect(listeners.get('webglcontextrestored')?.size).toBe(1);
+
+    manager.render(scene);
+    expect(mockRenderer.render).toHaveBeenCalledTimes(1);
+
+    const preventDefault = vi.fn();
+    dispatch('webglcontextlost', {
+      type: 'webglcontextlost',
+      preventDefault,
+    } as unknown as Event);
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(manager.isContextLost).toBe(true);
+    expect(receivedEvents).toEqual(['lost']);
+
+    manager.render(scene);
+    expect(mockRenderer.render).toHaveBeenCalledTimes(1);
+
+    dispatch('webglcontextrestored', {
+      type: 'webglcontextrestored',
+    } as unknown as Event);
+
+    expect(manager.isContextLost).toBe(false);
+    expect(receivedEvents).toEqual(['lost', 'restored']);
+    expect(mockRenderer.setPixelRatio).toHaveBeenCalledTimes(1);
+    expect(mockRenderer.setSize).toHaveBeenCalledTimes(1);
+
+    manager.render(scene);
+    expect(mockRenderer.render).toHaveBeenCalledTimes(2);
+
+    manager.dispose();
+    expect(removeEventListener).toHaveBeenCalledWith(
+      'webglcontextlost',
+      expect.any(Function),
+    );
+    expect(removeEventListener).toHaveBeenCalledWith(
+      'webglcontextrestored',
+      expect.any(Function),
+    );
+    expect(listeners.get('webglcontextlost')?.size).toBe(0);
+    expect(listeners.get('webglcontextrestored')?.size).toBe(0);
+    expect(mockRenderer.dispose).toHaveBeenCalledTimes(1);
   });
 });

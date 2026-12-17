@@ -49,7 +49,7 @@ stagecore/
 │   ├── world/                     # Couche spatiale & culling CPU (tree-shakeable, 0 Ko si non importé)
 │   │   ├── types.ts               # SectorNode, PortalEdge, SectorVolume, ColliderNode, Stats
 │   │   ├── BlenderSceneParser.ts  # Parseur glTF/Blender SEC_/PRT_/COL_/VOL_ + garde-fous pipeline
-│   │   ├── PortalCuller.ts        # Traversée BFS CPU en fenêtre NDC (0 alloc/frame, helpers F3)
+│   │   ├── PortalCuller.ts        # Traversée BFS CPU en fenêtre NDC (0 alloc/frame, helpers Debug)
 │   │   ├── InstancedBatcher.ts    # Batching local par secteur (THREE.InstancedMesh, EXT_mesh_gpu_instancing)
 │   │   ├── DistanceCuller.ts      # Culling par distance des props PROP_ coopérant avec PortalCuller
 │   │   └── index.ts               # Point d'entrée public (@stagecore/engine/world)
