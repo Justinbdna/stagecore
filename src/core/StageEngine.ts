@@ -26,6 +26,7 @@ export interface StageEngineOptions {
   /** Zone DOM optionnelle pour le joystick tactile Nipple.js. */
   readonly touchZone?: HTMLElement | null;
   readonly pointerLockOnClick?: boolean;
+  readonly enablePointerLook?: boolean;
 }
 
 /**
@@ -70,6 +71,7 @@ export class StageEngine {
       targetElement: options.canvas,
       touchZone: options.touchZone,
       pointerLockOnClick: options.pointerLockOnClick ?? true,
+      enablePointerLook: options.enablePointerLook ?? true,
     });
 
     this.rendererManager = new RendererManager({
