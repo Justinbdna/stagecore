@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>StageCore v0.4.1 — Map Sandbox</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0d1117;
+        font-family:
+          ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Monaco,
+          Consolas,
+          monospace;
+        color: #e6edf3;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #map-canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+      }
+      #map-top-left {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        left: max(12px, env(safe-area-inset-left));
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: min(560px, calc(100vw - 24px));
+      }
+      #map-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .map-btn,
+      .map-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: rgba(13, 17, 23, 0.85);
+        color: #e6edf3;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        font: inherit;
+        font-size: 12px;
+        line-height: 1.2;
+        text-decoration: none;
+        cursor: pointer;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .map-btn:hover,
+      .map-link:hover {
+        border-color: rgba(121, 192, 255, 0.65);
+      }
+      .map-btn:active {
+        transform: translateY(1px);
+      }
+      #map-back-link {
+        color: #79c0ff;
+      }
+      #map-status {
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: rgba(13, 17, 23, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 11px;
+        line-height: 1.4;
+        color: #79c0ff;
+        pointer-events: none;
+      }
+      #map-debug-btn {
+        position: fixed;
+        top: max(12px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        z-index: 9500;
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        background: rgba(13, 17, 23, 0.85);
+        color: #7ee787;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        font: inherit;
+        font-size: 12px;
+      }
+      #map-toolbar {
+        position: fixed;
+        left: 50%;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+      }
+      #map-tool-buttons {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        border-radius: 10px;
+        background: rgba(13, 17, 23, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .tool-btn {
+        min-width: 82px;
+        padding: 8px 14px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: #e6edf3;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .tool-btn.active {
+        background: #1f6feb;
+        border-color: #79c0ff;
+        color: #ffffff;
+      }
+      #map-hint {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(13, 17, 23, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 11px;
+        color: rgba(230, 237, 243, 0.8);
+        text-align: center;
+        pointer-events: none;
+      }
+      @media (max-width: 600px) {
+        .tool-btn {
+          min-width: 72px;
+          padding: 8px 10px;
+          font-size: 11px;
+        }
+        #map-hint {
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="map-canvas"></canvas>
+
+    <div id="map-top-left">
+      <div id="map-actions">
+        <a id="map-back-link" class="map-link" href="/">← Sandbox v0.3</a>
+        <button id="btn-save" class="map-btn" type="button">Save</button>
+        <button id="btn-load" class="map-btn" type="button">Load</button>
+        <button id="btn-export" class="map-btn" type="button">Export</button>
+        <button id="btn-reset" class="map-btn" type="button">Reset</button>
+      </div>
+      <div id="map-status">Initialisation du terrain vue carte...</div>
+    </div>
+
+    <button id="map-debug-btn" type="button">⚙ Debug (² / @ / P)</button>
+
+    <div id="map-toolbar">
+      <div id="map-tool-buttons">
+        <button id="tool-pan" class="tool-btn active" type="button">Caméra</button>
+        <button id="tool-raise" class="tool-btn" type="button">Lever</button>
+        <button id="tool-lower" class="tool-btn" type="button">Creuser</button>
+      </div>
+      <div id="map-hint">
+        2 doigts = déplacer / zoomer / tourner · Clic droit = orbite
+      </div>
+    </div>
+
+    <script type="module" src="/src/sandbox/map-main.ts"></script>
+  </body>
+</html>

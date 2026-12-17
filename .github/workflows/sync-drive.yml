@@ -33,7 +33,7 @@ jobs:
           const path = require('node:path');
           const crypto = require('node:crypto');
 
-          const roots = ['index.html', 'package.json', 'tsconfig.json', 'vite.config.ts', 'README.md', 'CREDITS.md', 'src', 'tests', 'docs'];
+          const roots = ['index.html', 'map-sandbox.html', 'package.json', 'tsconfig.json', 'vite.config.ts', 'README.md', 'CREDITS.md', 'src', 'tests', 'docs'];
           const files = [];
 
           function walk(target) {
