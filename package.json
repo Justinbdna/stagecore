@@ -26,6 +26,10 @@
       "types": "./src/modules/ui/index.ts",
       "import": "./src/modules/ui/index.ts"
     },
+    "./modules/map": {
+      "types": "./src/modules/map/index.ts",
+      "import": "./src/modules/map/index.ts"
+    },
     "./world": {
       "types": "./src/world/index.ts",
       "import": "./src/world/index.ts"
