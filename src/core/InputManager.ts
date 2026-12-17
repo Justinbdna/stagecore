@@ -4,6 +4,8 @@ export interface InputManagerOptions {
   readonly targetElement?: HTMLElement | null;
   readonly touchZone?: HTMLElement | null;
   readonly pointerLockOnClick?: boolean;
+  /** Active le regard souris/tactile (PointerLock + drag-to-look) sur targetElement (défaut : `true`). Passer à `false` avec PointerGestureController. */
+  readonly enablePointerLook?: boolean;
   readonly gamepadDeadzone?: number;
   readonly mouseSensitivity?: number;
   readonly touchLookSensitivity?: number;
@@ -71,6 +73,7 @@ export class InputManager implements IInputState {
 
   private readonly targetElement: HTMLElement | null;
   private readonly pointerLockOnClick: boolean;
+  private readonly enablePointerLook: boolean;
   private readonly gamepadDeadzone: number;
   private readonly mouseSensitivity: number;
   private readonly touchLookSensitivity: number;
@@ -102,6 +105,7 @@ export class InputManager implements IInputState {
   public constructor(options: InputManagerOptions = {}) {
     this.targetElement = options.targetElement ?? null;
     this.pointerLockOnClick = options.pointerLockOnClick ?? true;
+    this.enablePointerLook = options.enablePointerLook ?? true;
     this.gamepadDeadzone = options.gamepadDeadzone ?? 0.15;
     this.mouseSensitivity = options.mouseSensitivity ?? 0.0022;
     this.touchLookSensitivity = options.touchLookSensitivity ?? 0.0045;
@@ -152,6 +156,7 @@ export class InputManager implements IInputState {
    * `unadjustedMovement` est rejeté ou si Pointer Lock est indisponible).
    */
   public requestPointerLock(): void {
+    if (!this.enablePointerLook) return;
     const el = this.targetElement;
     if (!el || typeof el.requestPointerLock !== 'function') return;
     if (this.isPointerLocked) return;
@@ -393,13 +398,16 @@ export class InputManager implements IInputState {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
-    document.addEventListener('mousemove', this.handleMouseMove);
 
-    if (this.targetElement) {
-      this.targetElement.addEventListener('pointerdown', this.handlePointerDown);
-      window.addEventListener('pointermove', this.handlePointerMove);
-      window.addEventListener('pointerup', this.handlePointerUp);
-      window.addEventListener('pointercancel', this.handlePointerUp);
+    if (this.enablePointerLook) {
+      document.addEventListener('mousemove', this.handleMouseMove);
+
+      if (this.targetElement) {
+        this.targetElement.addEventListener('pointerdown', this.handlePointerDown);
+        window.addEventListener('pointermove', this.handlePointerMove);
+        window.addEventListener('pointerup', this.handlePointerUp);
+        window.addEventListener('pointercancel', this.handlePointerUp);
+      }
     }
   }
 
@@ -410,13 +418,16 @@ export class InputManager implements IInputState {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
-    document.removeEventListener('mousemove', this.handleMouseMove);
 
-    if (this.targetElement) {
-      this.targetElement.removeEventListener('pointerdown', this.handlePointerDown);
-      window.removeEventListener('pointermove', this.handlePointerMove);
-      window.removeEventListener('pointerup', this.handlePointerUp);
-      window.removeEventListener('pointercancel', this.handlePointerUp);
+    if (this.enablePointerLook) {
+      document.removeEventListener('mousemove', this.handleMouseMove);
+
+      if (this.targetElement) {
+        this.targetElement.removeEventListener('pointerdown', this.handlePointerDown);
+        window.removeEventListener('pointermove', this.handlePointerMove);
+        window.removeEventListener('pointerup', this.handlePointerUp);
+        window.removeEventListener('pointercancel', this.handlePointerUp);
+      }
     }
   }
 

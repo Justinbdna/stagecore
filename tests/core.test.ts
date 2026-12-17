@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { EngineLoop } from '../src/core/EngineLoop';
 import { EventBus } from '../src/core/EventBus';
+import { InputManager } from '../src/core/InputManager';
 import { MemoryManager } from '../src/core/MemoryManager';
 import { RendererManager } from '../src/core/RendererManager';
 import type {
@@ -351,5 +352,168 @@ describe('RendererManager (webglcontextlost / webglcontextrestored)', () => {
     expect(listeners.get('webglcontextlost')?.size).toBe(0);
     expect(listeners.get('webglcontextrestored')?.size).toBe(0);
     expect(mockRenderer.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+function createListenerRegistry() {
+  const listeners = new Map<string, Set<EventListener>>();
+  return {
+    addEventListener: vi.fn((type: string, listener: EventListener) => {
+      let bucket = listeners.get(type);
+      if (!bucket) {
+        bucket = new Set<EventListener>();
+        listeners.set(type, bucket);
+      }
+      bucket.add(listener);
+    }),
+    removeEventListener: vi.fn((type: string, listener: EventListener) => {
+      listeners.get(type)?.delete(listener);
+    }),
+    dispatch(type: string, eventInit: Record<string, unknown>) {
+      const evt = { type, ...eventInit } as unknown as Event;
+      for (const listener of listeners.get(type) ?? []) {
+        listener(evt);
+      }
+    },
+    count(type: string): number {
+      return listeners.get(type)?.size ?? 0;
+    },
+    totalCount(): number {
+      let total = 0;
+      for (const bucket of listeners.values()) {
+        total += bucket.size;
+      }
+      return total;
+    },
+  };
+}
+
+describe('InputManager (enablePointerLook)', () => {
+  it("n'attache aucun écouteur pointer/mousemove et garde lookX/lookY à 0 quand enablePointerLook est false", () => {
+    const mockWindow = createListenerRegistry();
+    const mockDocument = {
+      ...createListenerRegistry(),
+      pointerLockElement: null as unknown,
+      hidden: false,
+      exitPointerLock: vi.fn(),
+    };
+    const mockTarget = {
+      ...createListenerRegistry(),
+      requestPointerLock: vi.fn(),
+    };
+
+    vi.stubGlobal('window', mockWindow);
+    vi.stubGlobal('document', mockDocument);
+
+    try {
+      const input = new InputManager({
+        targetElement: mockTarget as unknown as HTMLElement,
+        enablePointerLook: false,
+        pointerLockOnClick: true,
+      });
+
+      expect(mockTarget.count('pointerdown')).toBe(0);
+      expect(mockDocument.count('mousemove')).toBe(0);
+      expect(mockWindow.count('pointermove')).toBe(0);
+      expect(mockWindow.count('pointerup')).toBe(0);
+      expect(mockWindow.count('pointercancel')).toBe(0);
+      expect(mockWindow.count('keydown')).toBe(1);
+
+      input.requestPointerLock();
+      expect(mockTarget.requestPointerLock).not.toHaveBeenCalled();
+
+      mockTarget.dispatch('pointerdown', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      });
+      mockWindow.dispatch('pointermove', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: 220,
+        clientY: 160,
+      });
+      mockDocument.dispatch('mousemove', {
+        movementX: 50,
+        movementY: 30,
+      });
+
+      input.poll(1 / 60);
+      expect(input.lookX).toBe(0);
+      expect(input.lookY).toBe(0);
+      input.endFrame();
+
+      mockWindow.dispatch('keydown', {
+        code: 'KeyW',
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        target: null,
+      });
+      input.poll(1 / 60);
+      expect(input.moveY).toBe(1);
+
+      input.dispose();
+      expect(mockTarget.totalCount()).toBe(0);
+      expect(mockWindow.totalCount()).toBe(0);
+      expect(mockDocument.totalCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('conserve le drag-to-look par défaut lorsque enablePointerLook est omis', () => {
+    const mockWindow = createListenerRegistry();
+    const mockDocument = {
+      ...createListenerRegistry(),
+      pointerLockElement: null as unknown,
+      hidden: false,
+      exitPointerLock: vi.fn(),
+    };
+    const mockTarget = {
+      ...createListenerRegistry(),
+      requestPointerLock: vi.fn(),
+    };
+
+    vi.stubGlobal('window', mockWindow);
+    vi.stubGlobal('document', mockDocument);
+
+    try {
+      const input = new InputManager({
+        targetElement: mockTarget as unknown as HTMLElement,
+        pointerLockOnClick: false,
+      });
+
+      expect(mockTarget.count('pointerdown')).toBe(1);
+      expect(mockDocument.count('mousemove')).toBe(1);
+      expect(mockWindow.count('pointermove')).toBe(1);
+
+      mockTarget.dispatch('pointerdown', {
+        pointerId: 2,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      });
+      mockWindow.dispatch('pointermove', {
+        pointerId: 2,
+        pointerType: 'mouse',
+        clientX: 150,
+        clientY: 120,
+      });
+
+      input.poll(1 / 60);
+      expect(input.lookX).toBeGreaterThan(0);
+      expect(input.lookY).toBeGreaterThan(0);
+
+      input.dispose();
+      expect(mockTarget.totalCount()).toBe(0);
+      expect(mockWindow.totalCount()).toBe(0);
+      expect(mockDocument.totalCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
