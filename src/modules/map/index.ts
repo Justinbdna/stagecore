@@ -15,3 +15,17 @@ export {
   DynamicInstancePool,
   type DynamicInstancePoolOptions,
 } from './DynamicInstancePool';
+export {
+  HeightmapChunkGrid,
+  type HeightmapBrushMode,
+  type HeightmapBrushOptions,
+  type HeightmapChunkCoord,
+  type HeightmapChunkGridOptions,
+  type HeightmapSerializedData,
+} from './HeightmapChunkGrid';
+export {
+  GridFlowField,
+  type GridCellCoord,
+  type GridFlowFieldOptions,
+  type HeightmapFlowCostOptions,
+} from './GridFlowField';
