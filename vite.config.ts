@@ -76,6 +76,10 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       chunkSizeWarningLimit: 600,
       rollupOptions: {
+        input: {
+          main: 'index.html',
+          mapSandbox: 'map-sandbox.html',
+        },
         treeshake: {
           moduleSideEffects: false,
           propertyReadSideEffects: false,

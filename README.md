@@ -1,4 +1,4 @@
-# StageCore (v0.4)
+# StageCore (v0.4.1)
 
 **StageCore** est un micro-moteur 3D modulaire en **TypeScript strict pur** (sans React, sans éditeur visuel propriétaire), bâti sur **Vite** et **Three.js (WebGL2)** avec une discipline stricte d'optimisation **Safari iOS / mobile**.
 
@@ -8,7 +8,7 @@ Conçu en TypeScript strict dans la continuité et l'inspiration des enseignemen
 
 ---
 
-## Architecture v0.4
+## Architecture v0.4.1
 
 StageCore repose sur une architecture **`IStageModule` orientée services** avec `"sideEffects": false` pour un tree-shaking à **0 Ko** des modules non importés.
 
@@ -50,6 +50,8 @@ stagecore/
 │   │   │   ├── OrbitalCameraRig.ts         # Caméra orbitale vue carte / diorama (damping 60/120 Hz, bounds)
 │   │   │   ├── PointerGestureController.ts # Arbitrage Pointer Events multi-touch / souris / manette & raycast 0 alloc
 │   │   │   ├── DynamicInstancePool.ts      # Pool GPU dynamique sur THREE.InstancedMesh (free-list O(1), commit sale)
+│   │   │   ├── HeightmapChunkGrid.ts       # Grille d'élévation 2D en chunks sales, pinceaux, flat-area & Base64
+│   │   │   ├── GridFlowField.ts            # Champ de vecteurs Dijkstra 2D générique (0 alloc/frame en sampleDirection)
 │   │   │   └── index.ts
 │   │   └── storage/               # Sous-chemin isolé (@stagecore/engine/modules/storage, 0 Ko si non importé)
 │   │       ├── types.ts           # Contrat agnostique IStorageDriver, SaveEnvelope, SnapshotMeta, migrations
@@ -65,9 +67,10 @@ stagecore/
 │   │   ├── DistanceCuller.ts      # Culling par distance des props PROP_ coopérant avec PortalCuller
 │   │   └── index.ts               # Point d'entrée public (@stagecore/engine/world)
 │   └── sandbox/
-│       └── main.ts                # Scène multi-secteurs procédurale + piste véhicule + stress-test VRAM (² / @ / P / L / E)
+│       ├── main.ts                # Scène multi-secteurs procédurale + piste véhicule + stress-test VRAM (² / @ / P / L / E)
+│       └── map-main.ts            # Démonstrateur vue carte (/map-sandbox.html) : chunks, flow field, foule 200 & IndexedDB
 └── tests/
-    ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, Planaire)
+    ├── core.test.ts               # Tests unitaires noyau (EventBus, EngineLoop, MemoryManager, InputManager, Planaire)
     ├── portal-culling.test.ts     # Tests parseur Blender, BFS NDC, cycles & benchmark (< 0,5 ms)
     ├── world-batching.test.ts     # Tests InstancedBatcher local par secteur & DistanceCuller
     ├── hardware-probe.test.ts     # Tests HardwareProbe (CPU/GPU/iOS) & AssetLoader (KTX2/Meshopt/PMREM)
@@ -75,6 +78,7 @@ stagecore/
     ├── rapier-vehicle.test.ts     # Tests RapierVehicleModule WASM, freinage, déterminisme 60/120 Hz & world.free()
     ├── spatial-audio-ui.test.ts   # Tests reprise AudioContext iOS "interrupted", gain secteur & DialogueBridge
     ├── map-camera-gestures.test.ts # Tests OrbitalCameraRig (60/120 Hz), PointerGestureController & DynamicInstancePool
+    ├── map-terrain-flowfield.test.ts # Tests HeightmapChunkGrid (chunks, pinceaux, Base64) & GridFlowField (Dijkstra)
     └── storage-snapshots.test.ts  # Tests SaveManager atomique, corruption/rollback, rotation & migrations v1->v3
 ```
 
@@ -119,8 +123,10 @@ La couche `src/world/` repose sur une nomenclature stricte exportée depuis Blen
 # Installer les dépendances
 npm install
 
-# Lancer le serveur de développement (Sandbox procédural)
+# Lancer le serveur de développement (2 sandboxes : / et /map-sandbox.html)
 npm run dev
+#   • /                 -> Sandbox v0.3 (FPS / TPS / Véhicule Rapier / Portails)
+#   • /map-sandbox.html -> Sandbox Vue Carte (Multi-touch / Terrain chunks / Foule / IndexedDB)
 
 # Vérification TypeScript strict
 npx tsc --noEmit
@@ -169,9 +175,14 @@ npm run build:bvh-only
   - `@stagecore/engine/modules/map` (`OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool` — #35 — **Livré**).
   - `@stagecore/engine/modules/storage` (`IStorageDriver`, `SaveManager` atomique avec snapshots/rollback anti-corruption & migrations, `IndexedDBDriver`, `MemoryStorageDriver`, audit tree-shaking CI 0 Ko — #37 — **Livré**).
 
+- **v0.4.1 — Briques terrain/foule, correctif pointeur & mini-sandbox vue carte (Terminé)** :
+  - `enablePointerLook` sur `InputManager` / `StageEngine` pour éviter tout conflit de drag avec `PointerGestureController`.
+  - `HeightmapChunkGrid` (grille 2D par chunks sales, pinceaux, `findFlatArea`, sérialisation Base64) & `GridFlowField` (Dijkstra 0 alloc/frame) dans `@stagecore/engine/modules/map`.
+  - Démonstrateur neutre `/map-sandbox.html` (`src/sandbox/map-main.ts`) validant caméra orbitale, multi-touch, 16 chunks terrain, foule `DynamicInstancePool` (200 entités) et persistance `SaveManager` + `IndexedDBDriver`.
+
 ### Statut de validation
 
-- **Validé en CI & desktop macOS :** `tsc --noEmit`, 55/55 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`, `OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool`, `SaveManager`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandbox interactif sur macOS (Chrome / Safari desktop).
+- **Validé en CI & desktop :** `tsc --noEmit`, 65/65 tests unitaires Vitest (`EventBus`, `EngineLoop`, `MemoryManager`, `InputManager`, `PortalCuller`, `InstancedBatcher`, `HardwareProbe`, `CharacterController`, `RapierVehicleModule`, `SpatialAudio`, `DialogueBridge`, `OrbitalCameraRig`, `PointerGestureController`, `DynamicInstancePool`, `HeightmapChunkGrid`, `GridFlowField`, `SaveManager`), tree-shaking 0 Ko (`build:core`, `build:bvh-only`) et sandboxes interactifs (`/` et `/map-sandbox.html`).
 - **Reste à valider sur matériel réel (Issue #27) :** endurance Safari iOS sur iPhone réel (WebKit #219780, Jetsam, reprise `AudioContext` `"interrupted"` après verrouillage écran) et tests manette physique (`Gamepad API`).
 
 ---
